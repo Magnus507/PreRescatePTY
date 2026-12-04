@@ -57,7 +57,8 @@ export function DropAdminTools({
 
   const [email, setEmail] = useState("");
   const [wallet, setWallet] = useState<WalletSnapshot | null>(null);
-  const confirmedUser = wallet?.user?.email.trim().toLowerCase() === email.trim().toLowerCase() ? wallet.user : null;
+  const confirmedUser = wallet?.user && wallet.user.email.trim().toLowerCase() === email.trim().toLowerCase()
+    ? wallet.user : null;
   const [grantCount, setGrantCount] = useState("1");
   const [reason, setReason] = useState("Corrección administrativa");
   const [selectedDropId, setSelectedDropId] = useState("");
@@ -135,7 +136,7 @@ export function DropAdminTools({
         if (!response.ok) throw new Error(body.error || "No se pudo cargar la cuenta.");
         setWallet(body);
         setSelectedDropId((current) =>
-          current && body.drops?.some((drop: { id: string }) => drop.id === current)
+          current && body.drops?.some((drop: { id: string; status: string }) => drop.id === current && drop.status === "active")
             ? current
             : body.drops?.find((drop: { status: string }) => drop.status === "active")?.id ?? ""
         );
