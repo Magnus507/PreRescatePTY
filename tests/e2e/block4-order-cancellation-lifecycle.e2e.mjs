@@ -18,7 +18,7 @@ async function loginAsAdmin(page) {
   await dismissCookieConsent(page);
   await expect(page.locator("form")).toHaveAttribute("data-hydrated", "true");
   await page.getByLabel(/Correo electrónico/i).fill(E2E_ADMIN_EMAIL);
-  await page.getByLabel(/Contraseña/i).fill(E2E_ADMIN_PASSWORD);
+  await page.getByLabel("Contraseña", { exact: true }).fill(E2E_ADMIN_PASSWORD);
   await page.getByRole("button", { name: /Iniciar sesión seguro/i }).click();
   await page.waitForURL(/\/admin(?:$|\?)/, { timeout: 45_000 });
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();

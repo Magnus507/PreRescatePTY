@@ -45,7 +45,7 @@ test.describe("Block 4 browser foundation", () => {
     await dismissCookieConsent(page);
     await expect(page.locator("form")).toHaveAttribute("data-hydrated", "true");
     await page.getByLabel(/Correo electrónico/i).fill(E2E_CUSTOMER_EMAIL);
-    await page.getByLabel(/Contraseña/i).fill(E2E_ADMIN_PASSWORD);
+    await page.getByLabel("Contraseña", { exact: true }).fill(E2E_ADMIN_PASSWORD);
     await page.getByRole("button", { name: /Iniciar sesión seguro/i }).click();
     await page.waitForURL(/\/dashboard(?:$|\?)/, { timeout: 45_000 });
 
@@ -76,7 +76,7 @@ test.describe("Block 4 browser foundation", () => {
     await dismissCookieConsent(page);
     await expect(page.locator("form")).toHaveAttribute("data-hydrated", "true");
     await page.getByLabel(/Correo electrónico/i).fill(E2E_ADMIN_EMAIL);
-    await page.getByLabel(/Contraseña/i).fill(E2E_ADMIN_PASSWORD);
+    await page.getByLabel("Contraseña", { exact: true }).fill(E2E_ADMIN_PASSWORD);
     await page.getByRole("button", { name: /Iniciar sesión seguro/i }).click();
 
     const success = page.getByText(/Autenticación exitosa/i);
