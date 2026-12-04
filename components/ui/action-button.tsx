@@ -1,4 +1,4 @@
-import type { ComponentPropsWithoutRef } from "react";
+import { createElement, type ComponentPropsWithoutRef } from "react";
 import { twMerge } from "tailwind-merge";
 
 const tones = {
@@ -23,19 +23,15 @@ export function ActionButton({
   children,
   ...props
 }: ActionButtonProps) {
-  return (
-    <button
-      {...props}
-      type={type}
-      disabled={disabled || busy}
-      aria-busy={busy || undefined}
-      className={twMerge(
-        "inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-bold leading-tight transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-sky-300 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:rounded-2xl",
-        tones[tone],
-        className,
-      )}
-    >
-      {children}
-    </button>
-  );
+  return createElement("button", {
+    ...props,
+    type,
+    disabled: disabled || busy,
+    "aria-busy": busy || undefined,
+    className: twMerge(
+      "inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-bold leading-tight transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-sky-300 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:rounded-2xl",
+      tones[tone],
+      className,
+    ),
+  }, children);
 }

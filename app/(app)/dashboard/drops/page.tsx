@@ -423,8 +423,8 @@ export default function DropsPage() {
               disabled={redeemingPass || !passGrantCode.trim()}
               onClick={() => void redeemPassCode()}
               tone="brand"
-                        busy={redeemingPass}
-                        className="h-12 px-4 sm:px-5"
+              busy={redeemingPass}
+              className="h-12 px-4 sm:px-5"
             >
               {redeemingPass ? <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 motion-safe:animate-spin" /> : <Ticket aria-hidden="true" className="h-4 w-4 shrink-0" />}
               {redeemingPass ? "Reclamando Pass…" : "Reclamar Pass"}
@@ -471,8 +471,8 @@ export default function DropsPage() {
               disabled={redeemingCredit || !bonusCreditCode.trim()}
               onClick={() => void redeemCredit()}
               tone="info"
-                        busy={redeemingCredit}
-                        className="h-12 px-4 sm:px-5"
+              busy={redeemingCredit}
+              className="h-12 px-4 sm:px-5"
             >
               {redeemingCredit ? (
                 <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 motion-safe:animate-spin" />
