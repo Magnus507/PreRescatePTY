@@ -76,8 +76,8 @@ export async function rateLimit(
       const redisKey = `${key}:${windowId}`;
       const resetAt = (windowId + 1) * windowMs;
       const ttl = Math.max(1, resetAt - now);
-      const current = await redis.eval<number>(FIXED_WINDOW_SCRIPT, [redisKey], [ttl]);
-      if (!Number.isSafeInteger(current) || current < 1) {
+      const current = await redis.eval(FIXED_WINDOW_SCRIPT, [redisKey], [ttl]);
+      if (typeof current !== "number" || !Number.isSafeInteger(current) || current < 1) {
         throw new Error("Invalid distributed rate limit counter");
       }
       return {

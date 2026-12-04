@@ -74,9 +74,13 @@ describe("rateLimit backend policy", () => {
     vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.test");
     vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-only");
     vi.stubEnv("VERCEL_ENV", "production");
-    evalCounter.mockRejectedValueOnce(new Error("unavailable")).mockResolvedValueOnce(0);
+    evalCounter.mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce("1")
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(1.5);
     const { rateLimit } = await import("@/lib/rateLimit");
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 5; i++) {
       await expect(rateLimit("login", "ip", { limit: 5, windowMs: 60_000 }))
         .resolves.toMatchObject({ allowed: false, backend: "unavailable" });
     }
