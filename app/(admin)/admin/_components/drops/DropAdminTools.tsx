@@ -13,6 +13,7 @@ import {
   Ticket,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ActionButton } from "@/components/ui/action-button";
 
 type DropRow = {
   id: string;
@@ -56,6 +57,7 @@ export function DropAdminTools({
 
   const [email, setEmail] = useState("");
   const [wallet, setWallet] = useState<WalletSnapshot | null>(null);
+  const confirmedUser = wallet?.user?.email.trim().toLowerCase() === email.trim().toLowerCase() ? wallet.user : null;
   const [grantCount, setGrantCount] = useState("1");
   const [reason, setReason] = useState("Corrección administrativa");
   const [selectedDropId, setSelectedDropId] = useState("");
@@ -151,8 +153,8 @@ export function DropAdminTools({
     action: "grant_pass" | "grant_credit" | "assign_pass" | "assign_credit"
   ) {
     const targetEmail = email.trim().toLowerCase();
-    if (!targetEmail) {
-      toast.error("Busca primero la cuenta del cliente.");
+    if (!targetEmail || !confirmedUser || busy !== null) {
+      toast.error("Busca y confirma primero la cuenta del cliente.");
       return;
     }
 
@@ -169,6 +171,7 @@ export function DropAdminTools({
         body: JSON.stringify({
           action,
           email: targetEmail,
+          expectedUserId: confirmedUser.id,
           count: Number(grantCount),
           reason,
           dropId: selectedDropId,
@@ -355,9 +358,15 @@ export function DropAdminTools({
             <input
               type="email"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              aria-label="Correo de la cuenta del cliente"
+              disabled={busy !== null}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                setWallet(null);
+                setSelectedDropId("");
+              }}
               onKeyDown={(event) => {
-                if (event.key === "Enter") {
+                if (event.key === "Enter" && busy === null) {
                   event.preventDefault();
                   void loadWallet();
                 }
@@ -367,7 +376,7 @@ export function DropAdminTools({
             />
             <button
               type="button"
-              disabled={busy === "wallet-load"}
+              disabled={busy !== null || !email.trim()}
               onClick={() => void loadWallet()}
               className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-xs font-black text-white disabled:opacity-50"
             >
@@ -376,8 +385,9 @@ export function DropAdminTools({
             </button>
           </div>
 
-          {wallet?.user && (
+          {wallet?.user && confirmedUser && (
             <div className="mt-4 space-y-4">
+              <p role="status" className="break-all rounded-xl border border-violet-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 dark:border-violet-500/20 dark:bg-slate-950 dark:text-slate-200">Cuenta seleccionada: {confirmedUser.email}</p>
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl border border-rose-200 bg-white p-4 dark:border-rose-500/20 dark:bg-slate-950">
                   <div className="flex items-center gap-2 text-[#DA1A21]">
@@ -400,6 +410,7 @@ export function DropAdminTools({
               <input
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
+                aria-label="Motivo de la corrección"
                 placeholder="Motivo de la corrección"
                 className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
               />
@@ -408,30 +419,36 @@ export function DropAdminTools({
                   type="number"
                   min={1}
                   max={100}
+                  aria-label="Cantidad de pases o créditos"
                   value={grantCount}
                   onChange={(event) => setGrantCount(event.target.value)}
                   className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold dark:border-slate-700 dark:bg-slate-950"
                 />
-                <button
+                <ActionButton
                   type="button"
                   disabled={busy !== null}
                   onClick={() => void walletAction("grant_pass")}
-                  className="h-10 rounded-xl bg-[#DA1A21] px-3 text-xs font-black text-white disabled:opacity-50"
+                  tone="brand"
+                  busy={busy === "grant_pass"}
+                  className="w-full px-3 text-xs"
                 >
                   Otorgar Drop Pass
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton
                   type="button"
                   disabled={busy !== null}
                   onClick={() => void walletAction("grant_credit")}
-                  className="h-10 rounded-xl bg-violet-600 px-3 text-xs font-black text-white disabled:opacity-50"
+                  tone="reward"
+                  busy={busy === "grant_credit"}
+                  className="w-full px-3 text-xs"
                 >
                   Otorgar Bonus Credit
-                </button>
+                </ActionButton>
               </div>
 
               <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr]">
                 <select
+                  aria-label="Drop activo para asignación"
                   value={selectedDropId}
                   onChange={(event) => setSelectedDropId(event.target.value)}
                   className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold dark:border-slate-700 dark:bg-slate-950"
@@ -445,22 +462,26 @@ export function DropAdminTools({
                       </option>
                     ))}
                 </select>
-                <button
+                <ActionButton
                   type="button"
-                  disabled={busy !== null || wallet.user.availablePassCount < 1}
+                  disabled={busy !== null || !selectedDropId || wallet.user.availablePassCount < 1}
                   onClick={() => void walletAction("assign_pass")}
-                  className="h-10 rounded-xl border border-[#DA1A21]/30 px-3 text-xs font-black text-[#DA1A21] disabled:opacity-40"
+                  tone="brand"
+                  busy={busy === "assign_pass"}
+                  className="w-full px-3 text-xs"
                 >
                   Asignar 1 Pass
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton
                   type="button"
-                  disabled={busy !== null || wallet.user.bonusCreditBalance < 1}
+                  disabled={busy !== null || !selectedDropId || wallet.user.bonusCreditBalance < 1}
                   onClick={() => void walletAction("assign_credit")}
-                  className="h-10 rounded-xl border border-violet-500/30 px-3 text-xs font-black text-violet-600 disabled:opacity-40"
+                  tone="reward"
+                  busy={busy === "assign_credit"}
+                  className="w-full px-3 text-xs"
                 >
                   Asignar 1 Bonus Credit
-                </button>
+                </ActionButton>
               </div>
 
               <div className="grid gap-2 sm:grid-cols-2">
