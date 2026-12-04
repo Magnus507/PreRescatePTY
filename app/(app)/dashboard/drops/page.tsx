@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { RewardsPanel } from "./_components/RewardsPanel";
+import { ActionButton } from "@/components/ui/action-button";
 
 type DropStatus =
   | "active"
@@ -412,19 +413,22 @@ export default function DropsPage() {
                   void redeemPassCode();
                 }
               }}
+              aria-label="Código Drop Pass"
               placeholder="DPG-XXXX-XXXX-XXXX"
               autoComplete="off"
               className="h-12 min-w-0 flex-1 rounded-xl border border-rose-200 bg-white px-3 font-mono text-[13px] font-black uppercase tracking-wide text-slate-800 outline-none focus:border-[#DA1A21] dark:border-rose-500/20 dark:bg-[#0b1421] dark:text-white sm:rounded-2xl sm:px-4 sm:text-sm"
             />
-            <button
+            <ActionButton
               type="button"
               disabled={redeemingPass || !passGrantCode.trim()}
               onClick={() => void redeemPassCode()}
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#DA1A21] px-4 text-[13px] font-black text-white disabled:opacity-45 sm:rounded-2xl sm:px-5 sm:text-sm"
+              tone="brand"
+              busy={redeemingPass}
+              className="h-12 px-4 sm:px-5"
             >
-              {redeemingPass ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ticket className="h-4 w-4" />}
-              Reclamar Pass
-            </button>
+              {redeemingPass ? <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 motion-safe:animate-spin" /> : <Ticket aria-hidden="true" className="h-4 w-4 shrink-0" />}
+              {redeemingPass ? "Reclamando Pass…" : "Reclamar Pass"}
+            </ActionButton>
           </div>
         </div>
       </section>
@@ -457,23 +461,26 @@ export default function DropsPage() {
                   void redeemCredit();
                 }
               }}
+              aria-label="Código Bonus Credit"
               placeholder="BC-XXXX-XXXX-XXXX"
               autoComplete="off"
               className="h-12 min-w-0 flex-1 rounded-xl border border-blue-200 bg-white px-3 font-mono text-[13px] font-black uppercase tracking-wide text-slate-800 outline-none focus:border-blue-500 dark:border-blue-500/20 dark:bg-[#0b1421] dark:text-white sm:rounded-2xl sm:px-4 sm:text-sm"
             />
-            <button
+            <ActionButton
               type="button"
               disabled={redeemingCredit || !bonusCreditCode.trim()}
               onClick={() => void redeemCredit()}
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-[13px] font-black text-white disabled:opacity-45 sm:rounded-2xl sm:px-5 sm:text-sm"
+              tone="info"
+              busy={redeemingCredit}
+              className="h-12 px-4 sm:px-5"
             >
               {redeemingCredit ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 motion-safe:animate-spin" />
               ) : (
-                <KeyRound className="h-4 w-4" />
+                <KeyRound aria-hidden="true" className="h-4 w-4 shrink-0" />
               )}
-              Reclamar Bonus
-            </button>
+              {redeemingCredit ? "Reclamando Bonus…" : "Reclamar Bonus"}
+            </ActionButton>
           </div>
         </div>
       </section>
@@ -628,7 +635,7 @@ export default function DropsPage() {
 
                     {isOpen ? (
                       <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-5">
-                      <button
+                      <ActionButton
                         type="button"
                         disabled={
                           !isOpen ||
@@ -637,22 +644,24 @@ export default function DropsPage() {
                           assigningCreditDropId !== null
                         }
                         onClick={() => void assignPass(drop.id)}
-                        className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl bg-[linear-gradient(135deg,#ef222b,#bd1119)] px-2.5 text-[11px] font-black sm:px-4 sm:text-sm text-white shadow-[0_16px_28px_-18px_rgba(218,26,33,.8)] transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
+                        tone="brand"
+                        busy={assigningDropId === drop.id}
+                        className="w-full px-2.5 text-xs sm:px-4"
                       >
                         {assigningDropId === drop.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 motion-safe:animate-spin" />
                         ) : isOpen ? (
-                          <Ticket className="h-4 w-4" />
+                          <Ticket aria-hidden="true" className="h-4 w-4 shrink-0" />
                         ) : (
-                          <LockKeyhole className="h-4 w-4" />
+                          <LockKeyhole aria-hidden="true" className="h-4 w-4 shrink-0" />
                         )}
                         {isOpen
                           ? availablePass
                             ? "Asignar 1 Drop Pass"
                             : "Sin Pass disponibles"
                           : "Asignación cerrada"}
-                      </button>
-                      <button
+                      </ActionButton>
+                      <ActionButton
                         type="button"
                         disabled={
                           !isOpen ||
@@ -661,21 +670,23 @@ export default function DropsPage() {
                           assigningDropId !== null
                         }
                         onClick={() => void assignCredit(drop.id)}
-                        className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-violet-600 px-2.5 text-[11px] font-black sm:px-4 sm:text-sm text-white transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 sm:rounded-2xl"
+                        tone="reward"
+                        busy={assigningCreditDropId === drop.id}
+                        className="w-full px-2.5 text-xs sm:px-4"
                       >
                         {assigningCreditDropId === drop.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 motion-safe:animate-spin" />
                         ) : isOpen ? (
-                          <Coins className="h-4 w-4" />
+                          <Coins aria-hidden="true" className="h-4 w-4 shrink-0" />
                         ) : (
-                          <LockKeyhole className="h-4 w-4" />
+                          <LockKeyhole aria-hidden="true" className="h-4 w-4 shrink-0" />
                         )}
                         {isOpen
                           ? data.bonusCreditBalance > 0
                             ? "Asignar 1 Bonus Credit"
                             : "Sin Bonus Credits"
                           : "Asignación cerrada"}
-                      </button>
+                      </ActionButton>
                       </div>
                     ) : (
                       <div className="mt-3 flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-[11px] font-black text-slate-500 dark:border-white/10 dark:bg-white/[0.03] sm:mt-5">
