@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { z } from 'zod'
-import { validateOrThrow, profileUpdateSchema, orderCreateSchema } from '@/lib/validations'
+import { validateOrThrow, profilePatchSchema, contactPatchSchema, contactSchema, orderCreateSchema } from '@/lib/validations'
 
 describe('validations: profileUpdateSchema', () => {
   it('accepts valid safeReturnLat and safeReturnLng', () => {
@@ -12,7 +11,7 @@ describe('validations: profileUpdateSchema', () => {
       safeReturnLng: '-79.5',
     }
 
-    const parsed = validateOrThrow(profileUpdateSchema.partial() as z.ZodTypeAny, payload)
+    const parsed = validateOrThrow(profilePatchSchema, payload)
     expect(parsed.safeReturnLat).toBeCloseTo(9.5)
     expect(parsed.safeReturnLng).toBeCloseTo(-79.5)
   })
@@ -24,7 +23,7 @@ describe('validations: profileUpdateSchema', () => {
       bloodType: 'O+',
       safeReturnLat: '999',
     }
-    expect(() => validateOrThrow(profileUpdateSchema.partial() as z.ZodTypeAny, payload)).toThrow()
+    expect(() => validateOrThrow(profilePatchSchema, payload)).toThrow()
   })
 })
 
@@ -84,5 +83,18 @@ describe('validations: orderCreateSchema', () => {
       ...baseOrder,
       shippingAddress: undefined,
     })).toThrow()
+  })
+})
+
+
+describe('Zod 4 patch compatibility', () => {
+  it('does not clear omitted medical fields during partial updates', () => {
+    expect(profilePatchSchema.parse({ firstName: 'Ana' })).toEqual({ firstName: 'Ana' })
+    expect(profilePatchSchema.parse({ allergies: '' })).toEqual({ allergies: '' })
+  })
+  it('does not override omitted notification preferences or priority', () => {
+    expect(contactPatchSchema.parse({})).toEqual({})
+    expect(contactPatchSchema.parse({ notifyEmail: false })).toEqual({ notifyEmail: false })
+    expect(contactSchema.parse({ fullName: 'Ana', relationship: 'Familiar', phone: '60000000' })).toMatchObject({ priorityOrder: 1 })
   })
 })

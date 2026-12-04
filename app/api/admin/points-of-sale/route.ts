@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const parsed = CreatePointOfSaleSchema.safeParse(body);
   if (!parsed.success) {
-    const firstError = parsed.error.errors[0];
+    const firstError = parsed.error.issues[0];
     return NextResponse.json(
       { error: firstError?.message || "Datos inválidos" },
       { status: 400 }
