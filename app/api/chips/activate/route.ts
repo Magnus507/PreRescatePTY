@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const parsedBody = chipActivationSchema.safeParse(body);
   if (!parsedBody.success) {
-    return NextResponse.json({ error: parsedBody.error.errors[0]?.message || "Código de activación inválido" }, { status: 400 });
+    return NextResponse.json({ error: parsedBody.error.issues[0]?.message || "Código de activación inválido" }, { status: 400 });
   }
 
   const { activationCode, profileId } = parsedBody.data;
