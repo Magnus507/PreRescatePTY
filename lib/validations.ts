@@ -50,9 +50,13 @@ export const contactSchema = z.object({
   phone: z.string().min(7, "Teléfono inválido (mín. 7 dígitos)").transform(s => s.trim()),
   email: z.string().email("Email inválido").optional().or(z.literal('')),
   priorityOrder: z.number().int().optional().default(1),
-  notifySms: z.boolean().default(false).optional(),
-  notifyEmail: z.boolean().default(true).optional(),
-  notifyWhatsapp: z.boolean().default(false).optional(),
+  notifySms: z.boolean().optional(),
+  notifyEmail: z.boolean().optional(),
+  notifyWhatsapp: z.boolean().optional(),
+});
+
+export const contactPatchSchema = contactSchema.partial().extend({
+  priorityOrder: z.number().int().optional(),
 });
 
 export const resetPasswordSchema = z.object({
@@ -207,6 +211,14 @@ export const profileUpdateSchema = z.object({
   safeReturnModuleData: safeReturnModuleSchema.optional().nullable(),
 });
 
+// Zod 4 applies defaults even under partial(); PATCH must preserve omitted fields.
+export const profilePatchSchema = profileUpdateSchema.partial().extend({
+  allergies: z.string().max(1000).optional(),
+  chronicConditions: z.string().max(1000).optional(),
+  medications: z.string().max(1000).optional(),
+  additionalNotes: z.string().max(2000).optional(),
+});
+
 export const familyProfileCreateSchema = profileUpdateSchema.extend({
   accountId: z.string().cuid("ID de cuenta inválido"),
 });
@@ -283,7 +295,7 @@ export const orderCreateSchema = z.object({
 export function validateOrThrow<T>(schema: z.ZodSchema<T>, data: unknown): T {
   const result = schema.safeParse(data);
   if (!result.success) {
-    const firstError = result.error.errors[0];
+    const firstError = result.error.issues[0];
     throw new Error(firstError.message);
   }
   return result.data;
@@ -292,7 +304,7 @@ export function validateOrThrow<T>(schema: z.ZodSchema<T>, data: unknown): T {
 export function validateOrNull<T>(schema: z.ZodSchema<T>, data: unknown): { data: T | null; error: string | null } {
   const result = schema.safeParse(data);
   if (!result.success) {
-    return { data: null, error: result.error.errors[0].message };
+    return { data: null, error: result.error.issues[0].message };
   }
   return { data: result.data, error: null };
 }

@@ -183,14 +183,14 @@ function LoginContent() {
 
             <form onSubmit={handleSubmit} className="space-y-6" data-hydrated={hydrated ? "true" : "false"}>
               {error && (
-                <div className="p-4 rounded-2xl bg-gradient-to-r from-red-50 to-red-100/50 dark:from-red-900/20 dark:to-red-900/10 text-red-600 dark:text-red-400 text-sm font-semibold border border-red-200 dark:border-red-900/40 flex items-center gap-3 animate-in slide-in-from-top-2 duration-300">
+                <div role="alert" className="p-4 rounded-2xl bg-gradient-to-r from-red-50 to-red-100/50 dark:from-red-900/20 dark:to-red-900/10 text-red-600 dark:text-red-400 text-sm font-semibold border border-red-200 dark:border-red-900/40 flex items-center gap-3 animate-in slide-in-from-top-2 duration-300">
                   <ShieldAlert className="h-5 w-5 shrink-0" />
                   {error}
                 </div>
               )}
 
               {isSuccess && (
-                <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 to-emerald-100/50 dark:from-emerald-900/20 dark:to-emerald-900/10 text-emerald-700 dark:text-emerald-400 text-sm font-semibold border border-emerald-200 dark:border-emerald-900/40 flex items-center gap-3 animate-in slide-in-from-top-2 duration-300">
+                <div role="status" className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 to-emerald-100/50 dark:from-emerald-900/20 dark:to-emerald-900/10 text-emerald-700 dark:text-emerald-400 text-sm font-semibold border border-emerald-200 dark:border-emerald-900/40 flex items-center gap-3 animate-in slide-in-from-top-2 duration-300">
                   <CheckCircle2 className="h-5 w-5 shrink-0" />
                   ¡Autenticación exitosa! Redirigiendo...
                 </div>
@@ -200,7 +200,11 @@ function LoginContent() {
                 <label htmlFor="login-email" className="text-xs uppercase tracking-[0.35em] text-slate-400 font-black">Correo electrónico</label>
                 <input
                   id="login-email"
+                  name="username"
                   type="email"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -219,6 +223,8 @@ function LoginContent() {
                   <div className="relative">
                     <input
                       id="login-password"
+                      name="password"
+                      autoComplete="current-password"
                       type={showPw ? "text" : "password"}
                       required
                       value={password}
@@ -230,7 +236,9 @@ function LoginContent() {
                     <button
                       type="button"
                       onClick={() => setShowPw(!showPw)}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                      aria-label={showPw ? "Ocultar contraseña" : "Mostrar contraseña"}
+                      aria-controls="login-password"
+                      className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-slate-400 hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     >
                       {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -243,6 +251,9 @@ function LoginContent() {
                     <p className="mt-2 text-sm text-blue-100 leading-relaxed">Ingresa el código de 6 dígitos de tu autenticador o uno de tus códigos de recuperación de un solo uso.</p>
                   </div>
                   <input
+                    id="login-mfa-code"
+                    name="mfaCode"
+                    aria-label="Código de autenticación o recuperación"
                     type="text"
                     maxLength={24}
                     required

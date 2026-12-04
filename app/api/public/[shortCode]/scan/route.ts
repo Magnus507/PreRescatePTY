@@ -19,7 +19,7 @@ export async function POST(
 
     if (!parsedBody.success) {
       return NextResponse.json(
-        { error: parsedBody.error.errors[0]?.message || "Datos de escaneo inválidos" },
+        { error: parsedBody.error.issues[0]?.message || "Datos de escaneo inválidos" },
         { status: 400 }
       );
     }

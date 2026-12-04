@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const [passes, creditAggregate, ledger, allocations] = await Promise.all([
+  const [passes, availablePassCount, creditAggregate, ledger, allocations] = await Promise.all([
     prisma.dropPass.findMany({
       where: { userId: user.id, status: { in: ["available", "assigned"] } },
       orderBy: { earnedAt: "desc" },
@@ -71,6 +71,7 @@ export async function GET(req: NextRequest) {
         drop: { select: { id: true, title: true, prizeLabel: true } },
       },
     }),
+    prisma.dropPass.count({ where: { userId: user.id, status: "available", dropId: null } }),
     prisma.rewardCreditLedger.aggregate({
       where: { userId: user.id },
       _sum: { amount: true },
@@ -114,8 +115,7 @@ export async function GET(req: NextRequest) {
       user: {
         id: user.id,
         email: user.email,
-        availablePassCount: passes.filter((row) => row.status === "available")
-          .length,
+        availablePassCount,
         bonusCreditBalance: creditAggregate._sum.amount ?? 0,
       },
       passes,
@@ -142,6 +142,7 @@ export async function POST(req: NextRequest) {
   const action = typeof body.action === "string" ? body.action : "";
   const email =
     typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const expectedUserId = typeof body.expectedUserId === "string" ? body.expectedUserId : "";
   const count = Number(body.count ?? 1);
   const dropId = typeof body.dropId === "string" ? body.dropId.trim() : "";
   const reason =
@@ -156,6 +157,10 @@ export async function POST(req: NextRequest) {
   const user = await findUser(email);
   if (!user) {
     return NextResponse.json({ error: "Usuario no encontrado." }, { status: 404 });
+  }
+
+  if (expectedUserId && expectedUserId !== user.id) {
+    return NextResponse.json({ error: "La cuenta seleccionada cambió. Vuelve a buscarla." }, { status: 409 });
   }
 
   if (action === "grant_pass") {

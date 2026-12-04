@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { profileUpdateSchema } from "@/lib/validations";
+import { profilePatchSchema } from "@/lib/validations";
 import { AccountStateService } from "@/domains/accounts/services/account-state.service";
 import { ApiResponse } from "@/lib/api-response";
 import { ProfileRepository } from "@/domains/profiles/repositories/profile.repository";
@@ -60,7 +60,7 @@ export async function PATCH(req: NextRequest) {
   const userId = auth.session.user.id;
   try {
     const raw = await req.json();
-    const validation = profileUpdateSchema.partial().extend({
+    const validation = profilePatchSchema.extend({
       profileVisibilityStatus: z.enum(["active", "hidden"]).optional(),
     }).safeParse(raw);
     if (!validation.success) {

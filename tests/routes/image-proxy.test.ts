@@ -278,7 +278,7 @@ describe('GET /api/image-proxy', () => {
 
   // ─── Happy path: public bucket ──────────────────────────────────────────
 
-  it('13. returns 200 for a valid public-bucket image', async () => {
+  it('13. serves public profile photographs without persistent caching', async () => {
     const { GET } = await importRoute()
     setupDefaultMocks()
 
@@ -287,9 +287,17 @@ describe('GET /api/image-proxy', () => {
 
     expect(res.status).toBe(200)
     expect(res.headers.get('Content-Type')).toBe('image/webp')
-    expect(res.headers.get('Cache-Control')).toContain('immutable')
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store, max-age=0')
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff')
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*')
+  })
+
+  it('retains immutable caching for non-sensitive general assets', async () => {
+    const { GET } = await importRoute()
+    setupDefaultMocks()
+    const res = await GET(createGetRequest({ bucket: 'general', path: 'catalog/item.webp' }))
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable')
   })
 
   // ─── Happy path: authenticated bucket ───────────────────────────────────
