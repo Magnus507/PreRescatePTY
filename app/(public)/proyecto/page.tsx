@@ -19,7 +19,8 @@ export default function ProyectoPage() {
       <PublicNavbar />
       <main
         id="main-content"
-        className="flex min-h-[78vh] items-center justify-center px-4 pb-16 pt-28 sm:px-6 sm:pt-32"
+        tabIndex={-1}
+        className="scroll-mt-24 flex min-h-[78vh] items-center justify-center px-4 pb-16 pt-28 sm:px-6 sm:pt-32"
       >
         <div className="text-center">
           <p className="text-[10px] font-black uppercase tracking-[0.22em] text-sky-300/70">

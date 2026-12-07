@@ -54,7 +54,7 @@ export default async function ComprarPage() {
   return (
     <div className="min-h-screen bg-[#fbfcff] text-slate-950">
       <PublicNavbar />
-      <main id="main-content">
+      <main id="main-content" tabIndex={-1} className="scroll-mt-24">
         <section className="border-b border-slate-200 bg-[#fffdfb]">
           <div className="mx-auto max-w-7xl px-4 pb-12 pt-24 sm:px-6 sm:pb-16 sm:pt-28 lg:px-8 lg:pb-20 lg:pt-32">
             <p className="text-[10px] font-black uppercase tracking-[0.17em] text-[#b3131a]">
@@ -103,7 +103,7 @@ export default async function ComprarPage() {
                         <p className="mt-4 text-3xl font-black tracking-[-0.04em]">
                           {formatPublishedPrice(product.price) ?? "Consultar precio"}
                         </p>
-                        <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                        <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-600">
                           Pago único
                         </p>
                         <Link
