@@ -109,13 +109,8 @@ function AdminDashboard() {
     placeholder: "Buscar...",
   };
 
-  const headerWrapperClassName = isOperationsTab
-    ? "w-full px-6 py-5 relative z-10"
-    : "max-w-7xl mx-auto px-8 py-5 relative z-10";
-
-  const mainWrapperClassName = isOperationsTab
-    ? "w-full px-6 py-8"
-    : "max-w-7xl mx-auto px-6 py-8";
+  const headerWrapperClassName = "w-full px-3 py-4 sm:px-6 sm:py-5 relative z-10";
+  const mainWrapperClassName = "w-full min-w-0 px-3 py-5 sm:px-6 sm:py-8";
 
   const [showComboModal, setShowComboModal] = useState(false);
 
@@ -183,9 +178,10 @@ function AdminDashboard() {
                 <Search className="h-4 w-4 absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <input
                   type="text"
+                  aria-label={`Buscar en ${currentTabInfo.title}`}
                   placeholder={currentTabInfo.placeholder}
                   value={admin.search.query}
-                  className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-xs font-bold outline-none transition focus:border-primary/30 focus:ring-4 focus:ring-primary/5 dark:border-slate-700 dark:bg-slate-900"
+                  className="min-h-11 w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:focus-visible:outline-sky-300"
                   onChange={(e) => admin.search.setQuery(e.target.value)}
                 />
               </div>
