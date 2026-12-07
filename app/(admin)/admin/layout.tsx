@@ -85,7 +85,7 @@ function AdminSidebar({
           </button>
         )}
         {closeMobileMenu && (
-          <button onClick={closeMobileMenu} className="md:hidden p-2 text-slate-400 hover:text-slate-900 dark:hover:text-white">
+          <button type="button" aria-label="Cerrar menú de administración" onClick={closeMobileMenu} className="md:hidden min-h-11 min-w-11 p-2 text-slate-400 hover:text-slate-900 dark:hover:text-white">
             <X className="h-6 w-6" />
           </button>
         )}
@@ -103,11 +103,12 @@ function AdminSidebar({
               onClick={closeMobileMenu}
               title={collapsed ? item.label : undefined}
               aria-label={item.label}
-              className={`flex items-center group rounded-2xl text-[11px] uppercase tracking-[0.2em] font-black transition-all duration-500 ${collapsed ? "justify-center px-2.5 py-3.5" : "justify-between px-4 py-3.5"} ${isActive
+              aria-current={isActive ? "page" : undefined}
+              className={`flex min-h-11 items-center group rounded-2xl text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-sky-300 transition-colors motion-reduce:transition-none ${collapsed ? "justify-center px-2.5 py-3.5" : "justify-between px-4 py-3.5"} ${isActive
                   ? "bg-gradient-to-r from-primary to-primary/80 text-white shadow-xl shadow-primary/20 translate-x-1"
                   : isFuture
                     ? "text-primary/60 hover:bg-primary/5 hover:text-primary border border-dashed border-primary/20"
-                    : "text-slate-400 dark:text-slate-500 hover:bg-slate-100/50 dark:hover:bg-[#1a2333] hover:text-slate-900 dark:hover:text-white"
+                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-100/50 dark:hover:bg-[#1a2333] hover:text-slate-900 dark:hover:text-white"
                 }`}
             >
               <div className={`flex items-center ${collapsed ? "gap-0" : "gap-3"}`}>
@@ -174,6 +175,7 @@ function GlobalSearchBar() {
       <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-primary transition-colors" />
       <input
         name="globalSearch"
+        aria-label="Búsqueda rápida de administración"
         type="text"
         placeholder="Búsqueda rápida..."
         autoComplete="off"
@@ -243,7 +245,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           {/* Mobile Menu Toggle */}
           <button
             onClick={() => setIsMobileMenuOpen(true)}
-            className="md:hidden p-2 -ml-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1a2333] rounded-xl transition-all"
+            aria-label="Abrir menú de administración"
+            aria-expanded={isMobileMenuOpen}
+            aria-controls="admin-mobile-navigation"
+            className="md:hidden min-h-11 min-w-11 p-2 -ml-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1a2333] rounded-xl transition-all"
           >
             <Menu className="h-6 w-6" />
           </button>
@@ -318,7 +323,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         )}
 
         {/* Mobile Sidebar Drawer */}
-        <div className={`
+        <div id="admin-mobile-navigation" inert={!isMobileMenuOpen} aria-hidden={!isMobileMenuOpen} className={`
           fixed inset-y-0 left-0 z-[120] w-72 bg-white dark:bg-[#0f1419] shadow-2xl shadow-slate-900/40 transition-transform duration-500 md:hidden
           ${isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"}
         `}>
@@ -346,14 +351,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
 
         {/* Content Area */}
-        <main className="flex-1 overflow-x-hidden relative">
-          <div className="mx-auto w-full max-w-[1900px] px-5 py-6 lg:px-7 lg:py-7 xl:px-8 xl:py-8 transition-all duration-300">
+        <main className="flex-1 min-w-0 overflow-x-hidden relative">
+          <div className="w-full min-w-0 px-2 py-3 sm:px-5 sm:py-6 lg:px-7 lg:py-7 xl:px-8 xl:py-8">
             {children}
           </div>
         </main>
       </div>
 
-      <footer className="h-10 border-t border-slate-200/50 dark:border-[#1a2333]/50 bg-white/30 dark:bg-[#0f1419]/30 px-10 flex items-center justify-between text-[10px] text-slate-400 font-medium">
+      <footer className="min-h-10 flex-wrap gap-2 border-t border-slate-200/50 dark:border-[#1a2333]/50 bg-white/30 dark:bg-[#0f1419]/30 px-3 sm:px-10 py-2 flex items-center justify-between text-[10px] text-slate-400 font-medium">
         <div className="flex gap-4 uppercase tracking-widest">
           <span>© 2026 PreRescate PTY</span>
         </div>

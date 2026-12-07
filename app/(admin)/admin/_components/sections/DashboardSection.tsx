@@ -40,11 +40,11 @@ function QuickLink({ label, icon: Icon, tab, setTab }: { label: string; icon: Re
       onClick={() => setTab(tab)}
       className="min-w-0 justify-start gap-3 p-3 text-left group"
     >
-      <div className="h-10 w-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center group-hover:bg-primary/10 transition-colors">
-        <Icon className="h-5 w-5 text-slate-500 group-hover:text-primary transition-colors" />
-      </div>
+      <span className="h-10 w-10 shrink-0 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center group-hover:bg-primary/10 transition-colors">
+        <Icon aria-hidden="true" className="h-5 w-5 text-slate-500 group-hover:text-primary transition-colors" />
+      </span>
       <span className="text-sm font-semibold text-foreground break-words">{label}</span>
-      <ChevronRight className="h-4 w-4 text-slate-300 ml-auto group-hover:text-primary group-hover:translate-x-1 transition-all" />
+      <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400 ml-auto group-hover:text-primary group-hover:translate-x-1 transition-all" />
     </ActionButton>
   );
 }
@@ -112,7 +112,7 @@ export function DashboardSection({
             <span className="text-slate-900 dark:text-white">Rescue</span>{" "}
             <span className="text-[#dc2626]">ID</span>
           </h2>
-          <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Métricas críticas y monitoreo de salud del ecosistema</p>
+          <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Resumen de actividad y operación del ecosistema</p>
         </div>
         <div className="flex items-center gap-3">
           <ActionButton tone="neutral" onClick={loadData} busy={loading}>
@@ -150,7 +150,7 @@ export function DashboardSection({
             label="Chips disponibles"
             value={stats.chipsByStatus.inventory}
             icon={Cpu}
-            tone="success"
+            tone={stats.chipsByStatus.inventory === 0 ? "warning" : "success"}
             onClick={() => setTab("inventory")}
             actionLabel="Ir a Inventario"
             subtitle="Existencias disponibles"
@@ -232,13 +232,13 @@ export function DashboardSection({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {recentUsers.map((u) => (
               <ActionButton tone="neutral" key={u.id} onClick={() => { setSelectedUser(u); loadUsers(); }} className="min-w-0 justify-start p-3 text-left group">
-                <div className="h-9 w-9 rounded-xl bg-white dark:bg-slate-700 shadow-sm flex items-center justify-center font-black text-xs text-primary group-hover:bg-primary group-hover:text-white transition-all shrink-0">
+                <span className="h-9 w-9 rounded-xl bg-white dark:bg-slate-700 shadow-sm flex items-center justify-center font-black text-xs text-primary group-hover:bg-primary group-hover:text-white transition-all shrink-0">
                   {u.email[0].toUpperCase()}
-                </div>
-                <div className="overflow-hidden min-w-0">
-                  <p className="text-xs font-black truncate">{u.email}</p>
-                  <p className="text-[10px] font-medium text-slate-400">{formatDate(u.createdAt)}</p>
-                </div>
+                </span>
+                <span className="block overflow-hidden min-w-0">
+                  <span className="block text-sm font-semibold truncate">{u.email}</span>
+                  <span className="block text-xs text-muted-foreground">{formatDate(u.createdAt)}</span>
+                </span>
               </ActionButton>
             ))}
           </div>
