@@ -21,7 +21,7 @@ export default function ComoFuncionaPage() {
   return (
     <div className="min-h-screen bg-[#fbfcff] text-slate-950">
       <PublicNavbar />
-      <main id="main-content">
+      <main id="main-content" tabIndex={-1} className="scroll-mt-24">
         <section className="border-b border-slate-200 bg-[#fffdfb]">
           <div className="mx-auto grid max-w-7xl gap-8 px-4 pb-12 pt-24 sm:px-6 sm:pb-16 sm:pt-28 lg:grid-cols-[1fr_.85fr] lg:items-center lg:px-8 lg:pb-20 lg:pt-32">
             <div>

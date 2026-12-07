@@ -24,7 +24,7 @@ export default function ParaQuienEsPage() {
   return (
     <div className="min-h-screen bg-[#fbfcff] text-slate-950">
       <PublicNavbar />
-      <main id="main-content">
+      <main id="main-content" tabIndex={-1} className="scroll-mt-24">
         <section className="border-b border-slate-200 bg-[#fffdfb]">
           <div className="mx-auto max-w-7xl px-4 pb-12 pt-24 sm:px-6 sm:pb-16 sm:pt-28 lg:px-8 lg:pb-20 lg:pt-32">
             <p className="text-[10px] font-black uppercase tracking-[0.17em] text-[#1d66b0]">Para quién es</p>
