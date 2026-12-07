@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { AccountState } from "@/domains/accounts/account.types";
+import { ActionButton } from "@/components/ui/action-button";
 
 interface ChipData {
   id: string;
@@ -45,42 +46,66 @@ interface DashboardData {
 }
 
 export default function DashboardPage() {
-  const { status } = useSession();
+  const { data: session, status } = useSession();
+  const userId = session?.user?.id;
   const router = useRouter();
-  const [data, setData] = useState<DashboardData | null>(null);
+  const [snapshot, setSnapshot] = useState<{ owner: string; data: DashboardData } | null>(null);
   const [loading, setLoading] = useState(true);
-  
+  const [notificationsUnavailable, setNotificationsUnavailable] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  const data = snapshot?.owner === userId ? snapshot?.data ?? null : null;
 
-  // Check if data is stale (default 5 minutes = 300000ms)
-  
-
-  const refreshData = async () => {
+  const refreshData = useCallback(async () => {
+    if (status !== "authenticated" || !userId || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
     try {
-      const [familiaRes, notifyRes] = await Promise.all([
-        fetch("/api/users/perfiles-medicos"),
-        fetch("/api/users/notifications")
+      const [profiles, notifications] = await Promise.allSettled([
+        fetch("/api/users/perfiles-medicos", { cache: "no-store", signal: controller.signal }).then(async res => {
+          if (!res.ok) throw new Error("No se pudieron cargar los perfiles.");
+          const payload = await res.json();
+          if (!payload?.state || typeof payload.state.isInactive !== "boolean" || !Array.isArray(payload.familyProfiles)) {
+            throw new Error("Respuesta de cuenta no válida.");
+          }
+          return payload as DashboardData;
+        }),
+        fetch("/api/users/notifications", { cache: "no-store", signal: controller.signal }).then(async res => {
+          if (!res.ok) throw new Error("Notificaciones no disponibles.");
+          const payload = await res.json();
+          if (!Array.isArray(payload?.notifications)) throw new Error("Respuesta de notificaciones no válida.");
+          return payload.notifications as AppNotification[];
+        }),
       ]);
-
-      const familiaJson = await familiaRes.json();
-      const notifyJson = await notifyRes.json();
-
-      setData({
-        ...familiaJson,
-        notifications: notifyJson.notifications || []
-      });
-    } catch (e) {
-      console.error(e);
+      if (controller.signal.aborted) return;
+      if (profiles.status === "rejected") {
+        setSnapshot(null);
+        setNotificationsUnavailable(false);
+        return;
+      }
+      const profileData = profiles.value;
+      setSnapshot({ owner: userId, data: {
+        state: profileData.state,
+        ownProfile: profileData.ownProfile,
+        familyProfiles: profileData.familyProfiles,
+        notifications: notifications.status === "fulfilled" ? notifications.value : undefined,
+      }});
+      setNotificationsUnavailable(notifications.status === "rejected");
     } finally {
-      setLoading(false);
+      if (request.current === controller) {
+        request.current = null;
+        setLoading(false);
+      }
     }
-  };
+  }, [status, userId]);
 
   useEffect(() => {
-    // Initial data load - listeners are handled by layout.tsx to avoid duplication
-    if (status === "authenticated") {
-      refreshData();
-    }
-  }, [status]);
+    if (status === "authenticated" && userId) void refreshData();
+    return () => {
+      request.current?.abort();
+      request.current = null;
+    };
+  }, [refreshData, status, userId]);
 
   useEffect(() => {
     if (data?.state?.isOrganization) {
@@ -88,11 +113,11 @@ export default function DashboardPage() {
     }
   }, [data, router]);
 
-  if (loading || data?.state?.isOrganization) {
+  if ((loading && !data) || data?.state?.isOrganization) {
     return (
       <div className="flex flex-col items-center justify-center py-20 gap-4">
-        <Loader2 className="animate-spin w-10 h-10 text-primary" />
-        <p className="text-muted-foreground animate-pulse font-medium tracking-tight">
+        <Loader2 aria-hidden="true" className="motion-safe:animate-spin w-10 h-10 text-primary" />
+        <p role="status" className="text-muted-foreground font-medium tracking-tight">
           {data?.state?.isOrganization ? "Cargando Panel Corporativo..." : "Sincronizando con PreRescue ID Control..."}
         </p>
       </div>
@@ -117,12 +142,9 @@ export default function DashboardPage() {
           )}
         </div>
         <div className="flex flex-col gap-3 w-full px-8">
-          <button
-            onClick={async () => { setData(null); await refreshData(); }}
-            className="w-full py-4 bg-primary text-white font-black rounded-2xl shadow-xl shadow-primary/20 hover:scale-105 active:scale-95 transition-all"
-          >
+          <ActionButton busy={loading} onClick={refreshData} className="w-full py-3.5">
             Reintentar ahora
-          </button>
+          </ActionButton>
           <Link 
             href="/contacto"
             className="w-full py-4 bg-muted text-muted-foreground font-bold rounded-2xl hover:bg-muted/80 transition-all text-sm"
@@ -166,21 +188,25 @@ export default function DashboardPage() {
                     PreRescue ID
                   </div>
                   <button
+                    type="button"
+                    disabled={loading}
+                    aria-busy={loading || undefined}
                     onClick={refreshData}
                     className="relative h-11 w-11 rounded-[1rem] border border-slate-200 bg-white text-slate-600 shadow-[0_10px_24px_-22px_rgba(15,23,42,0.18)] transition-all duration-200 hover:border-[#DA1A21]/20 hover:text-[#DA1A21] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DA1A21]/45 focus-visible:ring-offset-2 focus-visible:ring-offset-white motion-reduce:transition-none"
                     aria-label="Actualizar panel"
                   >
-                    <Bell className="mx-auto h-5 w-5" />
+                    {loading ? <Loader2 aria-hidden="true" className="mx-auto h-5 w-5 motion-safe:animate-spin" /> : <Bell aria-hidden="true" className="mx-auto h-5 w-5" />}
                     {data?.notifications?.some((n) => !n.read) && (
                       <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-[#DA1A21] shadow-[0_0_12px_rgba(218,26,33,0.45)]" />
                     )}
                   </button>
                 </div>
 
+                {notificationsUnavailable && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Notificaciones no disponibles. Puedes actualizar el panel.</p>}
                 <div className="space-y-3">
                   <p className="text-[11px] font-black uppercase tracking-[0.28em] text-slate-500">Dashboard cliente</p>
                   <h1 className="max-w-xl text-[2.15rem] font-black leading-[0.98] tracking-[-0.045em] text-slate-950 min-[390px]:text-[2.35rem] sm:text-5xl sm:leading-[1.02] md:text-6xl">
-                    {state.isInactive ? "Activa tu protección" : "Tu protección está lista"}
+                    {state.isInactive ? "Activa tu protección" : "Gestiona tu protección"}
                   </h1>
                   <p className="max-w-2xl text-[13px] leading-6 text-slate-600 sm:text-base sm:leading-7">
                     Gestiona perfiles, dispositivos y acceso público desde una experiencia clara, ligera y premium.
@@ -200,8 +226,8 @@ export default function DashboardPage() {
                   </div>
                   <div className="rounded-[1rem] sm:rounded-[1.2rem] border border-slate-200 bg-white p-2.5 sm:p-4 shadow-[0_16px_34px_-28px_rgba(15,23,42,0.25)]">
                     <p className="text-[8px] font-black uppercase tracking-[0.1em] text-slate-500 sm:text-[10px] sm:tracking-[0.22em]">Perfil público</p>
-                    <p className="mt-1.5 text-[11px] font-black leading-tight text-slate-950 sm:mt-2 sm:text-sm">{hasActiveChip ? "Disponible" : "Pendiente"}</p>
-                    <p className="mt-1 hidden text-xs leading-5 text-slate-500 sm:block">Estado visible para emergencias.</p>
+                    <p className="mt-1.5 text-[11px] font-black leading-tight text-slate-950 sm:mt-2 sm:text-sm">{hasActiveChip ? "Chip vinculado" : "Pendiente"}</p>
+                    <p className="mt-1 hidden text-xs leading-5 text-slate-500 sm:block">Vinculación de un dispositivo al perfil.</p>
                   </div>
                 </div>
 
@@ -248,12 +274,12 @@ export default function DashboardPage() {
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-black text-slate-950">{fullName}</p>
                           <p className="truncate text-[11px] text-slate-500">
-                            {hasChip ? "Protegido" : "Sin chip"}
+                            {hasChip ? "Vinculado" : "Sin chip"}
                             {profile.bloodType ? ` · ${profile.bloodType}` : ""}
                           </p>
                         </div>
                         <span className={`shrink-0 rounded-full px-2.5 py-1 text-[9px] font-black uppercase tracking-widest ${hasChip ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" : "bg-amber-50 text-amber-700 ring-1 ring-amber-200"}`}>
-                          {hasChip ? "Protegido" : "Sin chip"}
+                          {hasChip ? "Vinculado" : "Sin chip"}
                         </span>
                       </div>
                     );
@@ -278,7 +304,7 @@ export default function DashboardPage() {
           href="/dashboard/chips"
           badge={activeChips > 0 ? "Activo" : "Sin activar"}
           variant="device"
-          className="lg:col-span-4 xl:col-span-3"
+          className="lg:col-span-6"
         />
 
         <HomeCard
@@ -288,14 +314,14 @@ export default function DashboardPage() {
           href="/dashboard/tienda"
           badge="Comercial"
           variant="shop"
-          className="lg:col-span-4 xl:col-span-3"
+          className="lg:col-span-6"
         />
 
         <div className="rounded-[1.35rem] border border-border/80 bg-[linear-gradient(180deg,rgba(255,255,255,0.98)_0%,rgba(247,249,252,1)_100%)] p-4 shadow-[0_10px_26px_-20px_rgba(15,23,42,0.28)] flex flex-col justify-between gap-4 lg:col-span-12 lg:flex-row lg:items-center lg:p-6 transition-all duration-200 ease-out hover:border-slate-300/80 hover:shadow-[0_16px_34px_-24px_rgba(15,23,42,0.32)]">
           <div className="space-y-2">
             <p className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500">Mis pedidos</p>
-            <h2 className="text-[1.35rem] font-black tracking-tight text-slate-900 dark:text-white sm:text-2xl">Pedidos recientes</h2>
-            <p className="text-sm font-medium leading-relaxed text-slate-600 dark:text-slate-300">
+            <h2 className="text-[1.35rem] font-black tracking-tight text-slate-900 sm:text-2xl">Pedidos recientes</h2>
+            <p className="text-sm font-medium leading-relaxed text-slate-600">
               Revisa estados e historial cuando lo necesites.
             </p>
           </div>
@@ -375,7 +401,7 @@ function HomeCard({
         <div className="flex items-start justify-between gap-3">
           <p className={`text-[10px] font-black uppercase tracking-[0.3em] ${eyebrowClassName}`}>{title}</p>
           {badge && (
-            <span className={`shrink-0 rounded-full px-2.5 py-1 text-[9px] font-black uppercase tracking-widest ${variant === "shop" ? "bg-white/10 text-white ring-1 ring-white/10" : variant === "device" ? "bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-200/25 shadow-[0_8px_20px_-18px_rgba(16,185,129,0.6)]" : "bg-slate-100 text-slate-600 ring-1 ring-border"}`}>
+            <span className={`shrink-0 rounded-full px-2.5 py-1 text-[9px] font-black uppercase tracking-widest ${variant === "shop" ? "bg-white/10 text-white ring-1 ring-white/10" : variant === "device" ? (count && count > 0 ? "bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-200/25" : "bg-amber-500/20 text-amber-100 ring-1 ring-amber-200/25") : "bg-slate-100 text-slate-600 ring-1 ring-border"}`}>
               {badge}
             </span>
           )}

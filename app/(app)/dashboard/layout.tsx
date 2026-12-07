@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import type { ElementType } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -99,34 +99,42 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const { data: session, status } = useSession();
   const pathname = usePathname();
   const router = useRouter();
-  const [state, setState] = useState<AccountState | null>(null);
+  const [stateSnapshot, setStateSnapshot] = useState<{ owner: string; state: AccountState } | null>(null);
+  const userId = session?.user?.id;
+  const state = stateSnapshot?.owner === userId ? stateSnapshot?.state ?? null : null;
+  const stateRequest = useRef<AbortController | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [activateMode, setActivateMode] = useState(false);
 
-  const refreshState = useCallback(() => {
-    if (status === "authenticated") {
-      fetch("/api/account/state")
-        .then((r) => r.json())
-        .then((data) => setState(data))
-        .catch((err: unknown) => console.error("Error loading account state", err));
+  const refreshState = useCallback(async () => {
+    if (status !== "authenticated" || !userId || stateRequest.current) return;
+    const controller = new AbortController();
+    stateRequest.current = controller;
+    try {
+      const response = await fetch("/api/account/state", { cache: "no-store", signal: controller.signal });
+      if (!response.ok) throw new Error("Account state unavailable");
+      const data = await response.json();
+      if (typeof data?.isInactive !== "boolean" || typeof data?.isFamily !== "boolean") throw new Error("Invalid account state");
+      if (!controller.signal.aborted) setStateSnapshot({ owner: userId, state: data });
+    } catch {
+      if (!controller.signal.aborted) setStateSnapshot(null);
+    } finally {
+      if (stateRequest.current === controller) stateRequest.current = null;
     }
-  }, [status]);
+  }, [status, userId]);
 
   useEffect(() => {
-    refreshState();
-
+    void refreshState();
     const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        refreshState();
-      }
+      if (document.visibilityState === "visible") void refreshState();
     };
-
     window.addEventListener("focus", refreshState);
     document.addEventListener("visibilitychange", handleVisibility);
-
     return () => {
+      stateRequest.current?.abort();
+      stateRequest.current = null;
       window.removeEventListener("focus", refreshState);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
