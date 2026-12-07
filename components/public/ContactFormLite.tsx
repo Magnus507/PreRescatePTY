@@ -68,8 +68,10 @@ export default function ContactFormLite() {
       <p className="mb-4 text-sm leading-6 text-slate-600">Todos los campos son obligatorios. No incluyas contraseñas, códigos de activación ni información médica sensible.</p>
       <fieldset disabled={sending} className="grid min-w-0 gap-4 sm:grid-cols-2">
         <label className="grid gap-1.5 text-sm font-bold text-slate-700">
-          Nombre
+          <span id="contact-name-label">Nombre</span>
           <input
+            id="contact-name"
+            aria-labelledby="contact-name-label"
             required
             maxLength={200}
             autoComplete="name"
@@ -81,8 +83,10 @@ export default function ContactFormLite() {
         </label>
 
         <label className="grid gap-1.5 text-sm font-bold text-slate-700">
-          Correo
+          <span id="contact-email-label">Correo</span>
           <input
+            id="contact-email"
+            aria-labelledby="contact-email-label"
             required
             type="email"
             maxLength={320}
@@ -115,8 +119,10 @@ export default function ContactFormLite() {
         </label>
 
         <label className="grid gap-1.5 text-sm font-bold text-slate-700 sm:col-span-2">
-          Mensaje
+          <span id="contact-message-label">Mensaje</span>
           <textarea
+            id="contact-message"
+            aria-labelledby="contact-message-label"
             required
             rows={6}
             maxLength={5000}
