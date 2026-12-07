@@ -198,6 +198,7 @@ function AdminDashboard() {
               recentScans={admin.stats.recentScans}
               recentUsers={admin.stats.recentUsers}
               loading={admin.stats.loading}
+              error={admin.stats.error}
               loadData={admin.stats.loadStats}
               loadChipDetail={admin.chips.loadChipDetail}
               setSelectedUser={admin.users.setSelectedUser}

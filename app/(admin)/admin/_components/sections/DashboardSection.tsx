@@ -61,6 +61,7 @@ interface DashboardSectionProps {
   recentScans?: ScanEvent[];
   recentUsers: UserAdmin[];
   loading: boolean;
+  error?: boolean;
   loadData: () => void;
   setSelectedUser: (u: UserAdmin | null) => void;
   loadUsers: () => void;
@@ -72,6 +73,7 @@ export function DashboardSection({
   stats, 
   recentUsers, 
   loading, 
+  error = false,
   loadData, 
   setSelectedUser,
   loadUsers,
@@ -103,7 +105,7 @@ export function DashboardSection({
   const pendingAttention = comm.paymentsUnderReview;
 
   return (
-    <div className="space-y-7 animate-in fade-in duration-500">
+    <div className="space-y-7 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500">
       {/* ─── Header ──────────────────────────────────────────────────── */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
@@ -120,6 +122,12 @@ export function DashboardSection({
           </ActionButton>
         </div>
       </div>
+
+      {error && (
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          No se pudieron actualizar las estadísticas. Se muestran los últimos datos disponibles.
+        </div>
+      )}
 
       {/* ─── A. Centro de Alertas ────────────────────────────────────── */}
       <div>
