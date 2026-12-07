@@ -1,0 +1,74 @@
+import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
+const routes = ["/", "/comprar", "/como-funciona", "/para-quien-es", "/faq", "/contacto", "/proyecto"];
+
+async function open(page, path) {
+  const response = await page.goto(path);
+  expect(response?.ok(), path).toBe(true);
+  expect(new URL(page.url()).origin).toBe("http://127.0.0.1:3000");
+  expect(new URL(page.url()).pathname).toBe(path);
+  await expect(page.locator("#main-content")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+async function dismissConsent(page) {
+  const consent = page.getByRole("region", { name: /Consentimiento de cookies/i });
+  if (await consent.isVisible()) {
+    await consent.getByRole("button", { name: /Solo necesarias/i }).click();
+    await expect(consent).toBeHidden();
+  }
+}
+
+async function audit(page, info, state) {
+  const result = await new AxeBuilder({ page }).withTags(tags).analyze();
+  const summary = rules => rules.map(rule => ({
+    id: rule.id, impact: rule.impact, nodeCount: rule.nodes.length,
+    targets: rule.nodes.map(node => node.target),
+  }));
+  const evidence = {
+    state, browser: info.project.name, path: new URL(page.url()).pathname,
+    engine: result.testEngine, tags,
+    passes: result.passes.map(rule => rule.id),
+    violations: summary(result.violations),
+    incomplete: summary(result.incomplete),
+    inapplicable: result.inapplicable.map(rule => rule.id),
+  };
+  await info.attach("axe-summary.json", { body: JSON.stringify(evidence, null, 2), contentType: "application/json" });
+  expect(result.passes.length, "axe must actually evaluate applicable rules").toBeGreaterThan(0);
+  expect(evidence.violations, JSON.stringify(evidence.violations)).toEqual([]);
+}
+
+for (const path of routes) {
+  test("WCAG automated public page " + path, async ({ page }, info) => {
+    await open(page, path);
+    await dismissConsent(page);
+    await audit(page, info, "page");
+  });
+}
+
+test("WCAG cookie consent initial state", async ({ page }, info) => {
+  await open(page, "/");
+  await expect(page.getByRole("region", { name: /Consentimiento de cookies/i })).toBeVisible();
+  await audit(page, info, "consent-visible");
+});
+
+test("WCAG expanded FAQ", async ({ page }, info) => {
+  await open(page, "/faq");
+  await dismissConsent(page);
+  const summary = page.locator("#main-content details summary").first();
+  await summary.click();
+  await expect(summary.locator("..")).toHaveAttribute("open", "");
+  await audit(page, info, "faq-expanded");
+});
+
+test("WCAG open mobile navigation", async ({ page }, info) => {
+  test.skip(!info.project.name.endsWith("-mobile"), "Mobile navigation state is not exposed by desktop layout");
+  await open(page, "/");
+  await dismissConsent(page);
+  const menu = page.getByRole("navigation", { name: "Navegación principal" }).locator("details");
+  await menu.locator("summary").click();
+  await expect(menu).toHaveAttribute("open", "");
+  await audit(page, info, "mobile-menu-open");
+});
