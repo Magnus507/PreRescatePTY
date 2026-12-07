@@ -77,7 +77,7 @@ export default function ContactFormLite() {
             autoComplete="name"
             value={form.name}
             onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
-            className="min-h-12 rounded-xl border border-slate-300 bg-white px-4 font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+            className="min-h-12 rounded-xl border border-slate-500 bg-white px-4 placeholder:text-slate-500 font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
             placeholder="Tu nombre"
           />
         </label>
@@ -93,7 +93,7 @@ export default function ContactFormLite() {
             autoComplete="email"
             value={form.email}
             onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
-            className="min-h-12 rounded-xl border border-slate-300 bg-white px-4 font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+            className="min-h-12 rounded-xl border border-slate-500 bg-white px-4 placeholder:text-slate-500 font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
             placeholder="nombre@ejemplo.com"
           />
         </label>
@@ -112,7 +112,7 @@ export default function ContactFormLite() {
             onChange={(event) =>
               setForm((current) => ({ ...current, whatsappPhone: event.target.value }))
             }
-            className="min-h-12 rounded-xl border border-slate-300 bg-white px-4 font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+            className="min-h-12 rounded-xl border border-slate-500 bg-white px-4 placeholder:text-slate-500 font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
             placeholder="+507 6000-0000"
           />
           <span id="contact-phone-help" className="text-xs font-normal text-slate-600">Ocho dígitos en Panamá o número internacional con código de país.</span>
@@ -128,7 +128,7 @@ export default function ContactFormLite() {
             maxLength={5000}
             value={form.message}
             onChange={(event) => setForm((current) => ({ ...current, message: event.target.value }))}
-            className="rounded-xl border border-slate-300 bg-white px-4 py-3 font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+            className="rounded-xl border border-slate-500 bg-white px-4 placeholder:text-slate-500 py-3 font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
             placeholder="Cuéntanos cómo podemos ayudarte"
           />
         </label>
