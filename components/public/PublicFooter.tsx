@@ -27,6 +27,9 @@ const groups = [
       ["/legal/privacidad", "Privacidad"],
       ["/legal/terminos", "Términos"],
       ["/legal/cookies", "Cookies"],
+      ["/legal/envios", "Envíos"],
+      ["/legal/garantia", "Garantía"],
+      ["/legal/reembolsos", "Reembolsos"],
     ],
   },
 ] as const;
@@ -50,16 +53,16 @@ export default function PublicFooter() {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-5 sm:grid-cols-3 sm:gap-8">
             {groups.map((group) => (
               <div key={group.title}>
-                <h2 className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">
+                <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-slate-400">
                   {group.title}
                 </h2>
                 <ul className="mt-3 space-y-1">
                   {group.links.map(([href, label]) => (
                     <li key={href}>
-                      <Link href={href} className="inline-flex min-h-9 items-center text-sm text-slate-400 hover:text-white">
+                      <Link href={href} className="inline-flex min-h-11 items-center rounded-sm text-sm text-slate-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
                         {label}
                       </Link>
                     </li>
@@ -70,7 +73,7 @@ export default function PublicFooter() {
           </div>
         </div>
 
-        <p className="mt-9 border-t border-white/10 pt-6 text-xs leading-5 text-slate-500">
+        <p className="mt-9 border-t border-white/10 pt-6 text-xs leading-5 text-slate-400">
           © {new Date().getFullYear()} PreRescue ID · Panamá. PreRescue ID no reemplaza al 911, a los servicios médicos profesionales ni a los canales oficiales de emergencia.
         </p>
       </div>

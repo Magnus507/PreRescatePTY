@@ -30,12 +30,12 @@ export default function PublicNavbar() {
     <>
       <a href="#main-content" className="skip-to-content">Ir al contenido principal</a>
 
-      <header className="fixed inset-x-0 top-0 z-50 px-2 pt-[max(.5rem,env(safe-area-inset-top))] sm:px-4 sm:pt-3">
+      <header data-public-navigation className="fixed inset-x-0 top-0 z-50 px-2 pt-[max(.5rem,env(safe-area-inset-top))] sm:px-4 sm:pt-3">
         <nav
           aria-label="Navegación principal"
           className="mx-auto flex h-14 max-w-7xl items-center justify-between rounded-[1.1rem] border border-white/[0.08] bg-[#070b13] px-2.5 shadow-[0_14px_42px_-28px_rgba(0,0,0,.95)] sm:h-16 sm:rounded-[1.25rem] sm:px-4 md:bg-[#050914]/92 md:backdrop-blur-xl lg:px-5"
         >
-          <Link href="/" className="group flex min-w-0 shrink-0 items-center gap-2" aria-label="PreRescue ID — Inicio">
+          <Link href="/" className="group flex min-w-0 shrink-0 items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" aria-label="PreRescue ID — Inicio" aria-current={pathname === "/" ? "page" : undefined}>
             <span className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.045] sm:h-10 sm:w-10">
               <Image
                 src="/logo.png"
@@ -58,7 +58,7 @@ export default function PublicNavbar() {
                 key={link.href}
                 href={link.href}
                 aria-current={pathname === link.href ? "page" : undefined}
-                className="inline-flex min-h-11 items-center rounded-xl px-2.5 py-2 text-[12px] font-bold text-slate-400 transition-colors hover:bg-white/[0.05] hover:text-slate-100 lg:px-3"
+                className="inline-flex min-h-11 items-center rounded-xl px-2.5 py-2 text-[12px] font-bold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-colors hover:bg-white/[0.05] hover:text-slate-100 lg:px-3"
               >
                 {link.label}
               </Link>
@@ -66,7 +66,7 @@ export default function PublicNavbar() {
           </div>
 
           <div className="hidden items-center gap-2.5 xl:flex">
-            <Link href="/login" className="inline-flex min-h-11 items-center px-2 py-2 text-xs font-bold text-slate-400 transition-colors hover:text-white">
+            <Link href="/login" className="inline-flex min-h-11 items-center px-2 py-2 text-xs font-bold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-colors hover:text-white">
               Ingresar
             </Link>
             <Link
@@ -87,7 +87,7 @@ export default function PublicNavbar() {
           }}>
             <summary
               aria-label="Menú principal"
-              className="flex h-11 w-11 cursor-pointer list-none touch-manipulation items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-slate-100 marker:hidden active:bg-white/[0.09] [&::-webkit-details-marker]:hidden"
+              className="flex h-11 w-11 cursor-pointer list-none touch-manipulation items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white marker:hidden active:bg-white/[0.09] [&::-webkit-details-marker]:hidden"
             >
               <Menu aria-hidden="true" className="h-5 w-5" />
             </summary>
@@ -96,7 +96,7 @@ export default function PublicNavbar() {
               <div className="grid gap-0.5">
                 <Link href="/" className="flex min-h-11 items-center rounded-xl px-3 text-sm font-bold text-slate-200 active:bg-white/[0.07]">Inicio</Link>
                 {NAV_LINKS.map((link) => (
-                  <Link key={link.href} href={link.href} aria-current={pathname === link.href ? "page" : undefined} className="flex min-h-11 items-center rounded-xl px-3 text-sm font-bold text-slate-300 active:bg-white/[0.07]">
+                  <Link key={link.href} href={link.href} aria-current={pathname === link.href ? "page" : undefined} className="flex min-h-11 items-center rounded-xl px-3 text-sm font-bold text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white active:bg-white/[0.07]">
                     {link.label}
                   </Link>
                 ))}

@@ -13,11 +13,11 @@ export default function ContactoPage() {
   return (
     <div className="min-h-screen bg-[#fbfcff] text-slate-950">
       <PublicNavbar />
-      <main id="main-content">
+      <main id="main-content" tabIndex={-1} className="scroll-mt-24">
         <section className="border-b border-slate-200 bg-[#fffdfb]">
           <div className="mx-auto max-w-5xl px-4 pb-12 pt-24 sm:px-6 sm:pb-16 sm:pt-28 lg:pb-20 lg:pt-32">
             <p className="text-[10px] font-black uppercase tracking-[0.17em] text-[#1d66b0]">Contacto</p>
-            <h1 className="mt-3 text-5xl font-black leading-[0.92] tracking-[-0.05em] sm:text-6xl">
+            <h1 className="mt-3 text-[clamp(2.4rem,10vw,3rem)] font-black leading-[0.98] tracking-[-0.05em] sm:text-6xl">
               Cuéntanos qué necesitas.
             </h1>
             <p className="mt-5 max-w-2xl text-[15px] leading-7 text-slate-600 sm:text-lg">
