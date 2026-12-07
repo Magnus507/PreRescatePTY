@@ -27,7 +27,16 @@ async function audit(page, info, state) {
     id: rule.id, impact: rule.impact, nodeCount: rule.nodes.length,
     targets: rule.nodes.map(node => node.target),
   }));
+  const layout = await page.evaluate(() => ({
+    viewport: { width: innerWidth, height: innerHeight, documentWidth: document.documentElement.clientWidth },
+    targets: Array.from(document.querySelectorAll("header[data-public-navigation] a, header[data-public-navigation] summary, footer a, #main-content details summary")).filter(el => el.getClientRects().length > 0).map(el => {
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return { tag: el.tagName, width: Math.round(rect.width), height: Math.round(rect.height), display: style.display, minHeight: style.minHeight, minWidth: style.minWidth };
+    }),
+  }));
   const evidence = {
+    layout,
     state, browser: info.project.name, path: new URL(page.url()).pathname,
     engine: result.testEngine, tags,
     passes: result.passes.map(rule => rule.id),
