@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { contactSchema } from "@/lib/validations";
+import { contactSchema, contactPatchSchema } from "@/lib/validations";
 
 export const dynamic = "force-dynamic";
 
@@ -105,7 +105,7 @@ export async function POST(
     validatedData = validation.data as Record<string, unknown>;
   } else {
     // Linking existing: optional overrides if provided in body, else use defaults
-    const validation = contactSchema.partial().safeParse(raw);
+    const validation = contactPatchSchema.safeParse(raw);
     if (!validation.success) return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
     validatedData = validation.data;
   }

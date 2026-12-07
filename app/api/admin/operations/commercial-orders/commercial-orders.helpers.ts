@@ -97,7 +97,7 @@ export function calculateCommercialOrderTotal(
 }
 
 export function getFirstValidationMessage(error: z.ZodError): string {
-  return error.errors[0]?.message || "Datos invalidos";
+  return error.issues[0]?.message || "Datos invalidos";
 }
 
 export function getCommercialOrderReservationOwnerId(order: {

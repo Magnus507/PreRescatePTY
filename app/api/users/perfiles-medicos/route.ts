@@ -5,7 +5,7 @@ import { AccountStateService } from "@/domains/accounts/services/account-state.s
 import { ProfileRepository } from "@/domains/profiles/repositories/profile.repository";
 import { AuditLogRepository } from "@/domains/shared/repositories/audit-log.repository";
 import { ApiResponse } from "@/lib/api-response";
-import { profileUpdateSchema } from "@/lib/validations";
+import { profilePatchSchema } from "@/lib/validations";
 
 export const dynamic = "force-dynamic";
 
@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
     // (ya validado en canAddFamilyMember con MAX_PERSONAL_PROFILES_TECHNICAL_LIMIT = 50)
 
     const body = await req.json();
-    const validation = profileUpdateSchema.partial().safeParse(body);
+    const validation = profilePatchSchema.safeParse(body);
     if (!validation.success) {
       return ApiResponse.error(validation.error.issues[0].message, { status: 400 });
     }

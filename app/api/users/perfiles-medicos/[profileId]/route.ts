@@ -4,7 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { AccountStateService } from "@/domains/accounts/services/account-state.service";
 import { ProfileRepository } from "@/domains/profiles/repositories/profile.repository";
-import { profileUpdateSchema } from "@/lib/validations";
+import { profilePatchSchema } from "@/lib/validations";
 import { cleanupUploadedObjectOrRecordOrphan } from "@/lib/storage-cleanup-outbox";
 
 export const dynamic = "force-dynamic";
@@ -64,7 +64,7 @@ export async function PATCH(
   }
 
   const body = await req.json();
-  const validation = profileUpdateSchema.partial().safeParse(body);
+  const validation = profilePatchSchema.safeParse(body);
   if (!validation.success) {
     return NextResponse.json({ error: validation.error.issues[0].message }, { status: 400 });
   }

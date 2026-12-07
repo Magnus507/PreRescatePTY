@@ -131,9 +131,12 @@ export async function GET(req: NextRequest) {
     if (path.endsWith(".webp")) contentType = "image/webp";
     const headers: Record<string, string> = {
       "Content-Type": contentType,
-      "Cache-Control": AUTHENTICATED_BUCKETS.has(bucket)
-        ? "private, no-store, max-age=0"
-        : "public, max-age=31536000, immutable",
+      // Profile images may be publicly visible during an emergency, but their
+      // visibility can change. Do not persist them in browser or shared caches.
+      // Only non-sensitive catalog assets retain immutable caching.
+      "Cache-Control": bucket === "general"
+        ? "public, max-age=31536000, immutable"
+        : "private, no-store, max-age=0",
       "X-Content-Type-Options": "nosniff",
     };
 

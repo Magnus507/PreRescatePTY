@@ -10,11 +10,11 @@ export const FinishedGoodUnitActionSchema = z.object({
   reason: z.string().trim().max(1000).optional().nullable(),
   referenceType: z.string().trim().max(80).optional().nullable(),
   referenceId: z.string().trim().max(160).optional().nullable(),
-  metadataJson: z.union([z.record(z.any()), z.null()]).optional(),
+  metadataJson: z.union([z.record(z.string(), z.any()), z.null()]).optional(),
 });
 
 export function getFirstValidationMessage(error: z.ZodError): string {
-  return error.errors[0]?.message || "Datos invalidos";
+  return error.issues[0]?.message || "Datos invalidos";
 }
 
 export function getProductMetadata(productType: string) {
