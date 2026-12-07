@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useMemo, useState } from "react";
 import {
   Award,
   CheckCircle2,
@@ -122,7 +122,10 @@ export default function DropsPage() {
     "drops" | "rewards" | "activity"
   >("drops");
 
-  const load = useCallback(async () => {
+  const readInFlight = useRef<Promise<void> | null>(null);
+  const load = useCallback(() => {
+    if (readInFlight.current) return readInFlight.current;
+    const pending = (async () => {
     try {
       const response = await fetch(`/api/drops?_t=${Date.now()}`, {
         cache: "no-store",
@@ -146,6 +149,10 @@ export default function DropsPage() {
     } finally {
       setLoading(false);
     }
+    })();
+    readInFlight.current = pending;
+    void pending.finally(() => { if (readInFlight.current === pending) readInFlight.current = null; });
+    return pending;
   }, []);
 
   useEffect(() => {
@@ -203,6 +210,8 @@ export default function DropsPage() {
           ? error.message
           : "No se pudo reclamar el Bonus Credit."
       );
+      // A lost response may still have committed; reconcile before another action.
+      await load();
     } finally {
       setRedeemingCredit(false);
       gate.release();
@@ -235,6 +244,8 @@ export default function DropsPage() {
       toast.error(
         error instanceof Error ? error.message : "No se pudo reclamar el Drop Pass."
       );
+      // A lost response may still have committed; reconcile before another action.
+      await load();
     } finally {
       setRedeemingPass(false);
       gate.release();
@@ -267,6 +278,8 @@ export default function DropsPage() {
       toast.error(
         error instanceof Error ? error.message : "No se pudo asignar el Bonus Credit."
       );
+      // A lost response may still have committed; reconcile before another action.
+      await load();
     } finally {
       setAssigningCreditDropId(null);
       gate.release();
@@ -306,6 +319,8 @@ export default function DropsPage() {
       toast.error(
         error instanceof Error ? error.message : "No se pudo asignar el pase."
       );
+      // A lost response may still have committed; reconcile before another action.
+      await load();
     } finally {
       setAssigningDropId(null);
       gate.release();

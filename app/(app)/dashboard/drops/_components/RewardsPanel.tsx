@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Award,
   BadgeCheck,
@@ -83,7 +83,10 @@ export function RewardsPanel({
     "missions" | "community" | "activity"
   >("missions");
 
-  const load = useCallback(async () => {
+  const readInFlight = useRef<Promise<void> | null>(null);
+  const load = useCallback(() => {
+    if (readInFlight.current) return readInFlight.current;
+    const pending = (async () => {
     try {
       const response = await fetch(`/api/rewards?_t=${Date.now()}`, {
         cache: "no-store",
@@ -104,6 +107,10 @@ export function RewardsPanel({
     } finally {
       setLoading(false);
     }
+    })();
+    readInFlight.current = pending;
+    void pending.finally(() => { if (readInFlight.current === pending) readInFlight.current = null; });
+    return pending;
   }, []);
 
   useEffect(() => {
@@ -124,6 +131,8 @@ export function RewardsPanel({
       await onChanged?.();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo reclamar la misión.");
+      await load();
+      await onChanged?.();
     } finally {
       setBusy(null);
       gate.release();
@@ -131,6 +140,7 @@ export function RewardsPanel({
   }
 
   async function spendCredit() {
+    if ((balanceOverride ?? data?.balance ?? 0) < 1) return;
     if (!selectedDropId) {
       toast.error("Selecciona un Drop activo.");
       return;
@@ -150,6 +160,8 @@ export function RewardsPanel({
       await onChanged?.();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo usar el Bonus Credit.");
+      await load();
+      await onChanged?.();
     } finally {
       setBusy(null);
       gate.release();
@@ -187,6 +199,7 @@ export function RewardsPanel({
           type="button"
           onClick={() => void load()}
           aria-label="Actualizar Rewards"
+          disabled={gate.busy !== null}
           className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-200 bg-white text-violet-700 dark:border-violet-500/20 dark:bg-white/[0.04] dark:text-violet-300 sm:w-auto sm:gap-2 sm:px-3 sm:text-xs sm:font-black"
         >
           <RefreshCw className="h-3.5 w-3.5" />
