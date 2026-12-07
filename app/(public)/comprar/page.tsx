@@ -7,6 +7,7 @@ import { authOptions } from "@/lib/auth";
 import PublicNavbar from "@/components/public/PublicNavbar";
 import PublicFooter from "@/components/public/PublicFooter";
 import { getLitePublicCatalog } from "@/lib/public/catalog";
+import { formatPublishedPrice, readPublishedCatalog } from "@/lib/public/catalog-presentation";
 import { resolveImageSrc } from "@/lib/resolve-image-src";
 
 export const metadata: Metadata = {
@@ -40,13 +41,6 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-const money = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
-});
-
 export default async function ComprarPage() {
   const session = await getServerSession(authOptions);
 
@@ -54,7 +48,8 @@ export default async function ComprarPage() {
     redirect("/dashboard/tienda");
   }
 
-  const products = await getLitePublicCatalog().catch(() => []);
+  const catalog = await readPublishedCatalog(getLitePublicCatalog);
+  const products = catalog.products;
 
   return (
     <div className="min-h-screen bg-[#fbfcff] text-slate-950">
@@ -65,7 +60,7 @@ export default async function ComprarPage() {
             <p className="text-[10px] font-black uppercase tracking-[0.17em] text-[#b3131a]">
               Catálogo publicado
             </p>
-            <h1 className="mt-3 max-w-[14ch] text-5xl font-black leading-[0.92] tracking-[-0.05em] sm:text-6xl">
+            <h1 className="mt-3 max-w-[14ch] text-[clamp(2.4rem,10vw,3rem)] font-black leading-[0.98] tracking-[-0.05em] sm:text-6xl">
               Productos y precios vigentes.
             </h1>
             <p className="mt-5 max-w-2xl text-[15px] leading-7 text-slate-600 sm:text-lg">
@@ -83,7 +78,7 @@ export default async function ComprarPage() {
                 {products.map((product) => {
                   const src = resolveImageSrc(product.imageUrl, "general") || "/sticker-official.png";
                   return (
-                    <article key={product.id} className="overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white">
+                    <article key={product.id} data-testid="public-product-card" data-product-id={product.id} className="overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white">
                       <div className="relative aspect-square bg-[#f7faff]">
                         <Image
                           src={src}
@@ -99,23 +94,23 @@ export default async function ComprarPage() {
                             {product.badgeLabel}
                           </p>
                         ) : null}
-                        <h2 className="min-h-10 text-sm font-black leading-5">{product.name}</h2>
+                        <h2 className="min-h-10 break-words text-base font-bold leading-6">{product.name}</h2>
                         {product.description ? (
                           <p className="mt-2 min-h-12 text-xs leading-5 text-slate-500">
                             {product.description}
                           </p>
                         ) : null}
                         <p className="mt-4 text-3xl font-black tracking-[-0.04em]">
-                          {money.format(Number(product.price) || 0)}
+                          {formatPublishedPrice(product.price) ?? "Consultar precio"}
                         </p>
                         <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
                           Pago único
                         </p>
                         <Link
-                          href="/registro"
+                          href={formatPublishedPrice(product.price) === null ? "/contacto" : "/registro"}
                           className="mt-5 flex min-h-12 items-center justify-center rounded-xl bg-[#da1a21] px-4 text-sm font-black text-white"
                         >
-                          Crear cuenta para comprar
+                          {formatPublishedPrice(product.price) === null ? "Consultar precio" : "Crear cuenta para comprar"}
                         </Link>
                       </div>
                     </article>
@@ -124,9 +119,9 @@ export default async function ComprarPage() {
               </div>
             ) : (
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-7">
-                <h2 className="font-black">Catálogo temporalmente indisponible</h2>
+                <h2 className="font-black">{catalog.status === "unavailable" ? "Catálogo temporalmente indisponible" : "No hay productos publicados"}</h2>
                 <p className="mt-2 text-sm leading-6 text-slate-600">
-                  No pudimos leer los productos publicados en este momento. Puedes contactarnos para recibir ayuda.
+                  {catalog.status === "unavailable" ? "No pudimos leer los productos publicados en este momento. Puedes contactarnos para recibir ayuda." : "Puedes contactarnos para conocer las próximas opciones."}
                 </p>
                 <Link href="/contacto" className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-[#0f3159] px-5 text-sm font-black text-white">
                   Contactar

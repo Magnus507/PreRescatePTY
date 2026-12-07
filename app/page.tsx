@@ -4,6 +4,7 @@ import Link from "next/link";
 import PublicNavbar from "@/components/public/PublicNavbar";
 import PublicFooter from "@/components/public/PublicFooter";
 import { getLitePublicCatalog } from "@/lib/public/catalog";
+import { formatPublishedPrice, readPublishedCatalog } from "@/lib/public/catalog-presentation";
 import { resolveImageSrc } from "@/lib/resolve-image-src";
 
 export const revalidate = 60;
@@ -50,18 +51,12 @@ const benefits = [
   ["QR + NFC", "Dos formas simples de acceder al perfil."],
   ["Sin batería", "El identificador NFC pasivo no necesita carga."],
   ["Sin app", "La consulta se realiza desde el navegador."],
-  ["Pago único", "Sin mensualidad ni vencimiento por tiempo."],
+  ["Pago único", "Sin mensualidad mientras el identificador permanezca activo."],
 ] as const;
 
-const money = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
-});
-
 export default async function Home() {
-  const products = await getLitePublicCatalog().catch(() => []);
+  const catalog = await readPublishedCatalog(getLitePublicCatalog);
+  const products = catalog.products;
 
   return (
     <div className="min-h-screen bg-[#fbfcff] text-slate-950">
@@ -75,7 +70,7 @@ export default async function Home() {
                 Información lista cuando importa
               </p>
 
-              <h1 className="mt-5 max-w-[12ch] text-[clamp(3rem,12vw,6.4rem)] font-black leading-[0.9] tracking-[-0.055em] text-[#09111f]">
+              <h1 className="mt-5 max-w-[12ch] text-[clamp(2.35rem,10vw,6.4rem)] font-black leading-[0.9] tracking-[-0.055em] text-[#09111f]">
                 Cuando cada segundo cuenta,
                 <span className="block text-[#d91f2a]">tu información debe estar cerca.</span>
               </h1>
@@ -190,7 +185,7 @@ export default async function Home() {
                 {products.slice(0, 4).map((product) => {
                   const src = resolveImageSrc(product.imageUrl, "general") || "/sticker-official.png";
                   return (
-                    <article key={product.id} className="overflow-hidden rounded-[1.4rem] border border-slate-200 bg-white">
+                    <article key={product.id} data-testid="public-product-card" data-product-id={product.id} className="overflow-hidden rounded-[1.4rem] border border-slate-200 bg-white">
                       <div className="relative aspect-square bg-[#f7faff]">
                         <Image
                           src={src}
@@ -201,11 +196,11 @@ export default async function Home() {
                         />
                       </div>
                       <div className="border-t border-slate-200 p-4">
-                        <h3 className="min-h-10 text-sm font-black leading-5 text-slate-950">
+                        <h3 className="min-h-10 break-words text-base font-bold leading-6 text-slate-950">
                           {product.name}
                         </h3>
                         <p className="mt-3 text-3xl font-black tracking-[-0.04em]">
-                          {money.format(Number(product.price) || 0)}
+                          {formatPublishedPrice(product.price) ?? "Consultar precio"}
                         </p>
                         <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
                           Pago único
@@ -218,7 +213,7 @@ export default async function Home() {
             ) : (
               <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-50 p-6">
                 <p className="text-sm text-slate-600">
-                  El catálogo está temporalmente indisponible. Puedes consultarlo desde la página de productos.
+                  {catalog.status === "unavailable" ? "El catálogo está temporalmente indisponible. Puedes consultarlo desde la página de productos." : "No hay productos publicados en este momento."}
                 </p>
               </div>
             )}
