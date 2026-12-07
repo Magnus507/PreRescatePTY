@@ -95,12 +95,14 @@ export default function ContactFormLite() {
         </label>
 
         <label className="grid gap-1.5 text-sm font-bold text-slate-700 sm:col-span-2">
-          WhatsApp
+          <span id="contact-whatsapp-label">WhatsApp</span>
           <input
             required
             type="tel"
             inputMode="tel"
             autoComplete="tel"
+            id="contact-whatsapp"
+            aria-labelledby="contact-whatsapp-label"
             aria-describedby="contact-phone-help"
             value={form.whatsappPhone}
             onChange={(event) =>
