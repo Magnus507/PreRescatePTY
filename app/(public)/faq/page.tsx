@@ -49,7 +49,7 @@ export default function FAQPage() {
           <div className="mx-auto max-w-4xl space-y-2 px-4 sm:px-6">
             {faqs.map(([q, a]) => (
               <details key={q} className="group rounded-2xl border border-slate-200 bg-[#f8fafc]">
-                <summary className="min-h-11 cursor-pointer list-none rounded-2xl px-4 py-4 text-base font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 marker:hidden [&::-webkit-details-marker]:hidden">
+                <summary className="block min-h-[44px] min-w-[44px] w-full cursor-pointer list-none rounded-2xl px-4 py-4 text-base font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 marker:hidden [&::-webkit-details-marker]:hidden">
                   <span className="flex items-center justify-between gap-4">
                     {q}
                     <span aria-hidden="true" className="text-lg text-slate-400 group-open:rotate-45">+</span>
