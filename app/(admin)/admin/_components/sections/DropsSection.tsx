@@ -26,7 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useWalletActionGate } from "@/lib/drops/use-wallet-action-gate";
+import type { WalletActionGate } from "@/lib/drops/use-wallet-action-gate";
 import { DropAdminTools } from "@/app/(admin)/admin/_components/drops/DropAdminTools";
 
 type BonusCredit = {
@@ -122,8 +122,7 @@ function dropToDraft(drop: AdminDrop): DropDraft {
   };
 }
 
-export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
-  const gate = useWalletActionGate();
+export function DropsSection({ searchQuery = "", gate }: { searchQuery?: string; gate: WalletActionGate }) {
   const [drops, setDrops] = useState<AdminDrop[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);

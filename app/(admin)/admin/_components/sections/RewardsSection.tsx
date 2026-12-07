@@ -16,7 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useWalletActionGate } from "@/lib/drops/use-wallet-action-gate";
+import type { WalletActionGate } from "@/lib/drops/use-wallet-action-gate";
 import { ActionButton } from "@/components/ui/action-button";
 
 type Mission = {
@@ -98,8 +98,7 @@ function metricLabel(metric: Community["metricType"]) {
   return metric === "activated_units" ? "unidades activadas" : "miembros con activación";
 }
 
-export function RewardsSection() {
-  const gate = useWalletActionGate();
+export function RewardsSection({ gate }: { gate: WalletActionGate }) {
   const [data, setData] = useState<Snapshot>(EMPTY);
   const [loadError, setLoadError] = useState(false);
   const [loading, setLoading] = useState(true);

@@ -16,6 +16,7 @@ import { SettingsSection } from "./_components/sections/SettingsSection";
 import { SupportMessagesSection } from "./_components/sections/SupportMessagesSection";
 import { DropsSection } from "./_components/sections/DropsSection";
 import { RewardsSection } from "./_components/sections/RewardsSection";
+import { useWalletActionGate } from "@/lib/drops/use-wallet-action-gate";
 
 import { ChipDetailView } from "./_components/details/ChipDetail";
 import { UserDetailView } from "./_components/details/UserDetail";
@@ -69,6 +70,11 @@ export default function AdminPage() {
       <AdminDashboard />
     </Suspense>
   );
+}
+
+function AdminDropsWorkspace({ searchQuery }: { searchQuery: string }) {
+  const gate = useWalletActionGate();
+  return <div className="space-y-8"><RewardsSection gate={gate} /><DropsSection searchQuery={searchQuery} gate={gate} /></div>;
 }
 
 function AdminDashboard() {
@@ -252,10 +258,7 @@ function AdminDashboard() {
           )}
 
           {admin.tab === "drops" && (
-            <div className="space-y-8">
-              <RewardsSection />
-              <DropsSection searchQuery={admin.search.query} />
-            </div>
+            <AdminDropsWorkspace searchQuery={admin.search.query} />
           )}
 
           {admin.tab === "admins" && (

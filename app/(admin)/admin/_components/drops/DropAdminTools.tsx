@@ -425,7 +425,7 @@ export function DropAdminTools({
                     <Ticket className="h-4 w-4" />
                     <span className="text-[10px] font-black uppercase">Drop Pass</span>
                   </div>
-                  <p className="mt-2 text-3xl font-black">{wallet.user.availablePassCount}</p>
+                  <p data-testid="admin-drop-pass-balance" className="mt-2 text-3xl font-black">{wallet.user.availablePassCount}</p>
                   <p className="text-[11px] text-slate-500">disponibles</p>
                 </div>
                 <div className="rounded-xl border border-violet-200 bg-white p-4 dark:border-violet-500/20 dark:bg-slate-950">
@@ -433,7 +433,7 @@ export function DropAdminTools({
                     <Coins className="h-4 w-4" />
                     <span className="text-[10px] font-black uppercase">Bonus Credits</span>
                   </div>
-                  <p className="mt-2 text-3xl font-black">{wallet.user.bonusCreditBalance}</p>
+                  <p data-testid="admin-bonus-credit-balance" className="mt-2 text-3xl font-black">{wallet.user.bonusCreditBalance}</p>
                   <p className="text-[11px] text-slate-500">disponibles</p>
                 </div>
               </div>
@@ -550,6 +550,8 @@ export function DropAdminTools({
           <input
             required
             value={campaign}
+            aria-label="Campaña de códigos Drop Pass"
+            disabled={gate.busy !== null}
             onChange={(event) => setCampaign(event.target.value)}
             placeholder="Motivo / campaña"
             className="h-10 rounded-xl border border-blue-200 bg-white px-3 text-xs font-bold dark:border-blue-500/20 dark:bg-slate-950"
@@ -560,6 +562,8 @@ export function DropAdminTools({
             min={1}
             max={100}
             value={codeCount}
+            aria-label="Cantidad de códigos Drop Pass"
+            disabled={gate.busy !== null}
             onChange={(event) => setCodeCount(event.target.value)}
             className="h-10 rounded-xl border border-blue-200 bg-white px-3 text-sm font-bold dark:border-blue-500/20 dark:bg-slate-950"
           />
@@ -615,6 +619,8 @@ export function DropAdminTools({
           <input
             required
             value={generalCreditCampaign}
+            aria-label="Campaña de códigos Bonus Credit"
+            disabled={gate.busy !== null}
             onChange={(event) => setGeneralCreditCampaign(event.target.value)}
             placeholder="Motivo / campaña"
             className="h-10 rounded-xl border border-violet-200 bg-white px-3 text-xs font-bold dark:border-violet-500/20 dark:bg-slate-950"
@@ -625,6 +631,7 @@ export function DropAdminTools({
             min={1}
             max={100}
             value={generalCreditCodeCount}
+            disabled={gate.busy !== null}
             onChange={(event) => setGeneralCreditCodeCount(event.target.value)}
             aria-label="Cantidad de códigos"
             className="h-10 rounded-xl border border-violet-200 bg-white px-3 text-sm font-bold dark:border-violet-500/20 dark:bg-slate-950"
@@ -635,6 +642,7 @@ export function DropAdminTools({
             min={1}
             max={100}
             value={generalCreditAmount}
+            disabled={gate.busy !== null}
             onChange={(event) => setGeneralCreditAmount(event.target.value)}
             aria-label="Credits por código"
             className="h-10 rounded-xl border border-violet-200 bg-white px-3 text-sm font-bold dark:border-violet-500/20 dark:bg-slate-950"
