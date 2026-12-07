@@ -34,11 +34,11 @@ export default function FAQPage() {
   return (
     <div className="min-h-screen bg-[#fbfcff] text-slate-950">
       <PublicNavbar />
-      <main id="main-content">
+      <main id="main-content" tabIndex={-1} className="scroll-mt-24">
         <section className="border-b border-slate-200 bg-[#fffdfb]">
           <div className="mx-auto max-w-5xl px-4 pb-12 pt-24 sm:px-6 sm:pb-16 sm:pt-28 lg:pb-20 lg:pt-32">
             <p className="text-[10px] font-black uppercase tracking-[0.17em] text-[#1d66b0]">Preguntas frecuentes</p>
-            <h1 className="mt-3 text-5xl font-black leading-[0.92] tracking-[-0.05em] sm:text-6xl">Respuestas claras.</h1>
+            <h1 className="mt-3 text-[clamp(2.4rem,10vw,3rem)] font-black leading-[0.98] tracking-[-0.05em] sm:text-6xl">Respuestas claras.</h1>
             <p className="mt-5 max-w-2xl text-[15px] leading-7 text-slate-600 sm:text-lg">
               Lo esencial sobre QR, NFC, privacidad, perfiles, compra y uso del servicio.
             </p>
@@ -49,7 +49,7 @@ export default function FAQPage() {
           <div className="mx-auto max-w-4xl space-y-2 px-4 sm:px-6">
             {faqs.map(([q, a]) => (
               <details key={q} className="group rounded-2xl border border-slate-200 bg-[#f8fafc]">
-                <summary className="cursor-pointer list-none px-5 py-4 text-sm font-black marker:hidden [&::-webkit-details-marker]:hidden">
+                <summary className="min-h-11 cursor-pointer list-none rounded-2xl px-4 py-4 text-base font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 marker:hidden [&::-webkit-details-marker]:hidden">
                   <span className="flex items-center justify-between gap-4">
                     {q}
                     <span aria-hidden="true" className="text-lg text-slate-400 group-open:rotate-45">+</span>
