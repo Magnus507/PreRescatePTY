@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Award,
   BadgeCheck,
@@ -12,6 +12,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ActionButton } from "@/components/ui/action-button";
+import type { WalletActionGate } from "@/lib/drops/use-wallet-action-gate";
 
 type Mission = {
   id: string;
@@ -64,36 +66,51 @@ function founderNumber(value: number) {
 export function RewardsPanel({
   onChanged,
   balanceOverride,
+  walletReady,
+  gate,
 }: {
   onChanged?: () => void | Promise<void>;
   balanceOverride?: number;
+  walletReady: boolean;
+  gate: WalletActionGate;
 }) {
   const [data, setData] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [selectedDropId, setSelectedDropId] = useState("");
   const [mobileView, setMobileView] = useState<
     "missions" | "community" | "activity"
   >("missions");
 
-  const load = useCallback(async () => {
+  const readInFlight = useRef<Promise<void> | null>(null);
+  const load = useCallback(() => {
+    if (readInFlight.current) return readInFlight.current;
+    const pending = (async () => {
     try {
       const response = await fetch(`/api/rewards?_t=${Date.now()}`, {
         cache: "no-store",
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || "No se pudieron cargar Rewards.");
+      if (!Number.isSafeInteger(body.balance) || body.balance < 0 || !Array.isArray(body.activeDrops) || !Array.isArray(body.missions) || !Array.isArray(body.community) || !Array.isArray(body.ledger)) throw new Error("Respuesta de Rewards no válida.");
       setData(body);
+      setLoadError(false);
       setSelectedDropId((current) =>
         current && body.activeDrops?.some((drop: { id: string }) => drop.id === current)
           ? current
           : body.activeDrops?.[0]?.id ?? ""
       );
     } catch (error) {
+      setLoadError(true);
       toast.error(error instanceof Error ? error.message : "No se pudieron cargar Rewards.");
     } finally {
       setLoading(false);
     }
+    })();
+    readInFlight.current = pending;
+    void pending.finally(() => { if (readInFlight.current === pending) readInFlight.current = null; });
+    return pending;
   }, []);
 
   useEffect(() => {
@@ -101,6 +118,7 @@ export function RewardsPanel({
   }, [load]);
 
   async function claimMission(id: string) {
+    if (!walletReady || loadError || !gate.tryAcquire("mission")) return;
     setBusy(`mission-${id}`);
     try {
       const response = await fetch(`/api/rewards/missions/${id}/claim`, {
@@ -113,16 +131,21 @@ export function RewardsPanel({
       await onChanged?.();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo reclamar la misión.");
+      await load();
+      await onChanged?.();
     } finally {
       setBusy(null);
+      gate.release();
     }
   }
 
   async function spendCredit() {
+    if ((balanceOverride ?? data?.balance ?? 0) < 1) return;
     if (!selectedDropId) {
       toast.error("Selecciona un Drop activo.");
       return;
     }
+    if (!walletReady || loadError || !gate.tryAcquire("spend")) return;
     setBusy("spend");
     try {
       const response = await fetch("/api/rewards/credits/spend", {
@@ -137,8 +160,11 @@ export function RewardsPanel({
       await onChanged?.();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo usar el Bonus Credit.");
+      await load();
+      await onChanged?.();
     } finally {
       setBusy(null);
+      gate.release();
     }
   }
 
@@ -150,9 +176,9 @@ export function RewardsPanel({
     );
   }
 
-  if (!data) return null;
+  if (!data) return <section role="status" className="rounded-xl border border-border bg-card p-4 text-sm">Rewards no disponibles. <ActionButton tone="neutral" disabled={gate.busy !== null} onClick={() => void load()}>Reintentar Rewards</ActionButton></section>;
 
-  const visibleBalance = balanceOverride ?? data.balance;
+  const visibleBalance = walletReady && !loadError ? balanceOverride ?? data.balance : null;
 
   return (
     <section className="space-y-3 rounded-[1.4rem] border border-violet-200/70 bg-[radial-gradient(circle_at_top_right,rgba(124,58,237,.10),transparent_34%),white] p-4 dark:border-violet-500/20 dark:bg-[radial-gradient(circle_at_top_right,rgba(124,58,237,.12),transparent_34%),#0b1421] sm:space-y-4 sm:rounded-[2rem] sm:p-6">
@@ -173,6 +199,7 @@ export function RewardsPanel({
           type="button"
           onClick={() => void load()}
           aria-label="Actualizar Rewards"
+          disabled={gate.busy !== null}
           className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-200 bg-white text-violet-700 dark:border-violet-500/20 dark:bg-white/[0.04] dark:text-violet-300 sm:w-auto sm:gap-2 sm:px-3 sm:text-xs sm:font-black"
         >
           <RefreshCw className="h-3.5 w-3.5" />
@@ -180,13 +207,14 @@ export function RewardsPanel({
         </button>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+      {loadError && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">No se pudo actualizar Rewards. Los datos anteriores pueden estar desactualizados.</p>}
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-2 sm:gap-3">
         <div className="min-w-0 rounded-xl border border-violet-200 bg-violet-50/60 p-3 dark:border-violet-500/20 dark:bg-violet-500/[0.05] sm:rounded-2xl sm:p-4">
           <div className="flex items-center gap-2 text-violet-700 dark:text-violet-300">
             <Coins className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" />
             <p className="truncate text-[8px] font-black uppercase tracking-[0.08em] sm:text-[10px] sm:tracking-[0.14em]">Bonus Credits</p>
           </div>
-          <p className="mt-2 text-2xl font-black tracking-tight sm:text-4xl">{visibleBalance}</p>
+          <p className="mt-2 text-2xl font-black tracking-tight sm:text-4xl">{visibleBalance ?? "—"}</p>
           <p className="mt-1 hidden text-xs text-slate-500 sm:block">1 crédito = 1 Bonus Entry.</p>
         </div>
 
@@ -215,7 +243,7 @@ export function RewardsPanel({
         </div>
       </div>
 
-      {visibleBalance > 0 && (
+      {visibleBalance !== null && visibleBalance > 0 && (
         <div className="rounded-xl border border-violet-200 bg-white p-3.5 dark:border-violet-500/20 dark:bg-white/[0.035] sm:rounded-2xl sm:p-4">
           <div className="flex items-center gap-2">
             <Gift className="h-5 w-5 text-violet-600" />
@@ -227,7 +255,7 @@ export function RewardsPanel({
               {data.activeDrops.length === 0 && <option value="">No hay Drops activos</option>}
               {data.activeDrops.map((drop) => <option key={drop.id} value={drop.id}>{drop.title} · {drop.prizeLabel}</option>)}
             </select>
-            <button type="button" disabled={busy === "spend" || !selectedDropId} onClick={() => void spendCredit()} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-[13px] font-black text-white disabled:opacity-45 sm:text-sm">
+            <button type="button" disabled={!walletReady || loadError || gate.busy !== null || !selectedDropId} onClick={() => void spendCredit()} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-[13px] font-black text-white disabled:opacity-45 sm:text-sm">
               {busy === "spend" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Coins className="h-4 w-4" />}
               Convertir en Bonus Entry
             </button>
@@ -280,7 +308,7 @@ export function RewardsPanel({
                   </div>
                   <span className="rounded-full bg-violet-100 px-2.5 py-1 text-[9px] font-black text-violet-700 dark:bg-violet-500/10 dark:text-violet-300">+{mission.rewardCredits}</span>
                 </div>
-                <button type="button" disabled={Boolean(mission.completedAt) || !mission.eligible || busy === `mission-${mission.id}`} onClick={() => void claimMission(mission.id)} className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-3 text-xs font-black text-white disabled:opacity-40 dark:bg-white dark:text-slate-950 sm:w-auto">
+                <button type="button" disabled={!walletReady || loadError || gate.busy !== null || Boolean(mission.completedAt) || !mission.eligible} onClick={() => void claimMission(mission.id)} className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-3 text-xs font-black text-white disabled:opacity-40 dark:bg-white dark:text-slate-950 sm:w-auto">
                   {busy === `mission-${mission.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <BadgeCheck className="h-3.5 w-3.5" />}
                   {mission.completedAt ? "Completada" : mission.eligible ? "Reclamar recompensa" : "Requisito pendiente"}
                 </button>

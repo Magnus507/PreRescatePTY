@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ActionButton } from "@/components/ui/action-button";
+import type { WalletActionGate } from "@/lib/drops/use-wallet-action-gate";
 
 type DropRow = {
   id: string;
@@ -48,12 +49,16 @@ type WalletSnapshot = {
 
 export function DropAdminTools({
   onChanged,
+  gate,
 }: {
   onChanged?: () => void | Promise<void>;
+  gate: WalletActionGate;
 }) {
   const [drops, setDrops] = useState<DropRow[]>([]);
   const [loadingDrops, setLoadingDrops] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const [dropsError, setDropsError] = useState(false);
+  const [walletError, setWalletError] = useState(false);
 
   const [email, setEmail] = useState("");
   const [wallet, setWallet] = useState<WalletSnapshot | null>(null);
@@ -81,8 +86,11 @@ export function DropAdminTools({
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || "No se pudieron cargar los Drops.");
-      setDrops(body.drops || []);
+      if (!Array.isArray(body.drops)) throw new Error("Respuesta de Drops no válida.");
+      setDrops(body.drops);
+      setDropsError(false);
     } catch (error) {
+      setDropsError(true);
       toast.error(error instanceof Error ? error.message : "No se pudieron cargar los Drops.");
     } finally {
       setLoadingDrops(false);
@@ -99,6 +107,7 @@ export function DropAdminTools({
 
     const next = [...drops];
     [next[index], next[target]] = [next[target], next[index]];
+    if (dropsError || !gate.tryAcquire("admin-reorder")) return;
     setBusy("reorder");
     try {
       const response = await fetch("/api/admin/drops", {
@@ -116,17 +125,18 @@ export function DropAdminTools({
       toast.error(error instanceof Error ? error.message : "No se pudo guardar el orden.");
     } finally {
       setBusy(null);
+      gate.release();
     }
   }
 
-  const loadWallet = useCallback(
+  const readWallet = useCallback(
     async (rawEmail?: string) => {
       const targetEmail = (rawEmail ?? email).trim().toLowerCase();
       if (!targetEmail) {
         setWallet(null);
         return;
       }
-      setBusy("wallet-load");
+      setWalletError(false);
       try {
         const response = await fetch(
           `/api/admin/drops/wallet?email=${encodeURIComponent(targetEmail)}&_t=${Date.now()}`,
@@ -134,6 +144,7 @@ export function DropAdminTools({
         );
         const body = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(body.error || "No se pudo cargar la cuenta.");
+        if (!body.user || typeof body.user.id !== "string" || typeof body.user.email !== "string" || body.user.email.trim().toLowerCase() !== targetEmail || !Number.isSafeInteger(body.user.availablePassCount) || body.user.availablePassCount < 0 || !Number.isSafeInteger(body.user.bonusCreditBalance) || body.user.bonusCreditBalance < 0 || !Array.isArray(body.drops)) throw new Error("No se pudo verificar la cuenta.");
         setWallet(body);
         setSelectedDropId((current) =>
           current && body.drops?.some((drop: { id: string; status: string }) => drop.id === current && drop.status === "active")
@@ -142,13 +153,20 @@ export function DropAdminTools({
         );
       } catch (error) {
         setWallet(null);
+        setSelectedDropId("");
+        setWalletError(true);
         toast.error(error instanceof Error ? error.message : "No se pudo cargar la cuenta.");
-      } finally {
-        setBusy(null);
       }
     },
     [email]
   );
+
+  async function loadWallet() {
+    if (!email.trim() || !gate.tryAcquire("admin-wallet-load")) return;
+    setBusy("wallet-load");
+    setWallet(null);
+    try { await readWallet(); } finally { setBusy(null); gate.release(); }
+  }
 
   async function walletAction(
     action: "grant_pass" | "grant_credit" | "assign_pass" | "assign_credit"
@@ -164,6 +182,8 @@ export function DropAdminTools({
       return;
     }
 
+    if ((action === "grant_pass" || action === "grant_credit") && (!Number.isInteger(Number(grantCount)) || Number(grantCount) < 1 || Number(grantCount) > 100)) { toast.error("Ingresa una cantidad entera entre 1 y 100."); return; }
+    if (!gate.tryAcquire("admin-wallet-" + action)) return;
     setBusy(action);
     try {
       const response = await fetch("/api/admin/drops/wallet", {
@@ -188,18 +208,21 @@ export function DropAdminTools({
         assign_credit: "Bonus Credit consumido y asignado al Drop.",
       } as const;
       toast.success(labels[action]);
-      await loadWallet(targetEmail);
+      await readWallet(targetEmail);
       await loadDrops();
       await onChanged?.();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo completar la operación.");
+      await readWallet(targetEmail);
     } finally {
       setBusy(null);
+      gate.release();
     }
   }
 
   async function generatePassCodes(event: FormEvent) {
     event.preventDefault();
+    if (!gate.tryAcquire("admin-pass-codes")) return;
     setBusy("pass-codes");
     try {
       const response = await fetch("/api/admin/drops/pass-codes", {
@@ -219,6 +242,7 @@ export function DropAdminTools({
       toast.error(error instanceof Error ? error.message : "No se pudieron generar los códigos.");
     } finally {
       setBusy(null);
+      gate.release();
     }
   }
 
@@ -233,6 +257,7 @@ export function DropAdminTools({
 
   async function generateGeneralCreditCodes(event: FormEvent) {
     event.preventDefault();
+    if (!gate.tryAcquire("admin-general-credit-codes")) return;
     setBusy("general-credit-codes");
     try {
       const response = await fetch("/api/admin/drops/bonus-credit-codes", {
@@ -266,6 +291,7 @@ export function DropAdminTools({
       );
     } finally {
       setBusy(null);
+      gate.release();
     }
   }
 
@@ -295,6 +321,7 @@ export function DropAdminTools({
         </div>
         <button
           type="button"
+          disabled={gate.busy !== null}
           onClick={() => void loadDrops()}
           className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-black dark:border-slate-700"
         >
@@ -308,6 +335,7 @@ export function DropAdminTools({
           <p className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">
             Orden visible
           </p>
+          {dropsError && <p role="status" className="mt-2 text-sm text-amber-700 dark:text-amber-300">Orden no verificado. Actualiza la lista.</p>}
           <div className="mt-3 space-y-2">
             {loadingDrops ? (
               <div className="flex h-24 items-center justify-center">
@@ -328,19 +356,19 @@ export function DropAdminTools({
                   </div>
                   <button
                     type="button"
-                    aria-label="Subir Drop"
-                    disabled={index === 0 || busy === "reorder"}
+                    aria-label={`Subir Drop: ${drop.title}`}
+                    disabled={index === 0 || gate.busy !== null || dropsError}
                     onClick={() => void reorder(index, -1)}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 disabled:opacity-30 dark:border-slate-700"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-200 disabled:opacity-30 dark:border-slate-700"
                   >
                     <ArrowUp className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
-                    aria-label="Bajar Drop"
-                    disabled={index === drops.length - 1 || busy === "reorder"}
+                    aria-label={`Bajar Drop: ${drop.title}`}
+                    disabled={index === drops.length - 1 || gate.busy !== null || dropsError}
                     onClick={() => void reorder(index, 1)}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 disabled:opacity-30 dark:border-slate-700"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-200 disabled:opacity-30 dark:border-slate-700"
                   >
                     <ArrowDown className="h-4 w-4" />
                   </button>
@@ -360,14 +388,15 @@ export function DropAdminTools({
               type="email"
               value={email}
               aria-label="Correo de la cuenta del cliente"
-              disabled={busy !== null}
+              disabled={gate.busy !== null}
               onChange={(event) => {
                 setEmail(event.target.value);
+                setWalletError(false);
                 setWallet(null);
                 setSelectedDropId("");
               }}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && busy === null) {
+                if (event.key === "Enter" && gate.busy === null) {
                   event.preventDefault();
                   void loadWallet();
                 }
@@ -377,7 +406,7 @@ export function DropAdminTools({
             />
             <button
               type="button"
-              disabled={busy !== null || !email.trim()}
+              disabled={gate.busy !== null || !email.trim()}
               onClick={() => void loadWallet()}
               className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-xs font-black text-white disabled:opacity-50"
             >
@@ -386,6 +415,7 @@ export function DropAdminTools({
             </button>
           </div>
 
+          {walletError && <p role="status" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">Cuenta o saldo no verificado. Vuelve a buscar antes de asignar.</p>}
           {wallet?.user && confirmedUser && (
             <div className="mt-4 space-y-4">
               <p role="status" className="break-all rounded-xl border border-violet-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 dark:border-violet-500/20 dark:bg-slate-950 dark:text-slate-200">Cuenta seleccionada: {confirmedUser.email}</p>
@@ -395,7 +425,7 @@ export function DropAdminTools({
                     <Ticket className="h-4 w-4" />
                     <span className="text-[10px] font-black uppercase">Drop Pass</span>
                   </div>
-                  <p className="mt-2 text-3xl font-black">{wallet.user.availablePassCount}</p>
+                  <p data-testid="admin-drop-pass-balance" className="mt-2 text-3xl font-black">{wallet.user.availablePassCount}</p>
                   <p className="text-[11px] text-slate-500">disponibles</p>
                 </div>
                 <div className="rounded-xl border border-violet-200 bg-white p-4 dark:border-violet-500/20 dark:bg-slate-950">
@@ -403,7 +433,7 @@ export function DropAdminTools({
                     <Coins className="h-4 w-4" />
                     <span className="text-[10px] font-black uppercase">Bonus Credits</span>
                   </div>
-                  <p className="mt-2 text-3xl font-black">{wallet.user.bonusCreditBalance}</p>
+                  <p data-testid="admin-bonus-credit-balance" className="mt-2 text-3xl font-black">{wallet.user.bonusCreditBalance}</p>
                   <p className="text-[11px] text-slate-500">disponibles</p>
                 </div>
               </div>
@@ -411,6 +441,7 @@ export function DropAdminTools({
               <input
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
+                disabled={gate.busy !== null}
                 aria-label="Motivo de la corrección"
                 placeholder="Motivo de la corrección"
                 className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
@@ -420,6 +451,7 @@ export function DropAdminTools({
                   type="number"
                   min={1}
                   max={100}
+                  disabled={gate.busy !== null}
                   aria-label="Cantidad de pases o créditos"
                   value={grantCount}
                   onChange={(event) => setGrantCount(event.target.value)}
@@ -427,7 +459,7 @@ export function DropAdminTools({
                 />
                 <ActionButton
                   type="button"
-                  disabled={busy !== null}
+                  disabled={gate.busy !== null}
                   onClick={() => void walletAction("grant_pass")}
                   tone="brand"
                   busy={busy === "grant_pass"}
@@ -437,7 +469,7 @@ export function DropAdminTools({
                 </ActionButton>
                 <ActionButton
                   type="button"
-                  disabled={busy !== null}
+                  disabled={gate.busy !== null}
                   onClick={() => void walletAction("grant_credit")}
                   tone="reward"
                   busy={busy === "grant_credit"}
@@ -449,6 +481,7 @@ export function DropAdminTools({
 
               <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr]">
                 <select
+                  disabled={gate.busy !== null}
                   aria-label="Drop activo para asignación"
                   value={selectedDropId}
                   onChange={(event) => setSelectedDropId(event.target.value)}
@@ -465,7 +498,7 @@ export function DropAdminTools({
                 </select>
                 <ActionButton
                   type="button"
-                  disabled={busy !== null || !selectedDropId || wallet.user.availablePassCount < 1}
+                  disabled={gate.busy !== null || !selectedDropId || wallet.user.availablePassCount < 1}
                   onClick={() => void walletAction("assign_pass")}
                   tone="brand"
                   busy={busy === "assign_pass"}
@@ -475,7 +508,7 @@ export function DropAdminTools({
                 </ActionButton>
                 <ActionButton
                   type="button"
-                  disabled={busy !== null || !selectedDropId || wallet.user.bonusCreditBalance < 1}
+                  disabled={gate.busy !== null || !selectedDropId || wallet.user.bonusCreditBalance < 1}
                   onClick={() => void walletAction("assign_credit")}
                   tone="reward"
                   busy={busy === "assign_credit"}
@@ -517,6 +550,8 @@ export function DropAdminTools({
           <input
             required
             value={campaign}
+            aria-label="Campaña de códigos Drop Pass"
+            disabled={gate.busy !== null}
             onChange={(event) => setCampaign(event.target.value)}
             placeholder="Motivo / campaña"
             className="h-10 rounded-xl border border-blue-200 bg-white px-3 text-xs font-bold dark:border-blue-500/20 dark:bg-slate-950"
@@ -527,11 +562,13 @@ export function DropAdminTools({
             min={1}
             max={100}
             value={codeCount}
+            aria-label="Cantidad de códigos Drop Pass"
+            disabled={gate.busy !== null}
             onChange={(event) => setCodeCount(event.target.value)}
             className="h-10 rounded-xl border border-blue-200 bg-white px-3 text-sm font-bold dark:border-blue-500/20 dark:bg-slate-950"
           />
           <button
-            disabled={busy === "pass-codes"}
+            disabled={gate.busy !== null}
             className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-xs font-black text-white disabled:opacity-50"
           >
             {busy === "pass-codes" ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
@@ -582,6 +619,8 @@ export function DropAdminTools({
           <input
             required
             value={generalCreditCampaign}
+            aria-label="Campaña de códigos Bonus Credit"
+            disabled={gate.busy !== null}
             onChange={(event) => setGeneralCreditCampaign(event.target.value)}
             placeholder="Motivo / campaña"
             className="h-10 rounded-xl border border-violet-200 bg-white px-3 text-xs font-bold dark:border-violet-500/20 dark:bg-slate-950"
@@ -592,6 +631,7 @@ export function DropAdminTools({
             min={1}
             max={100}
             value={generalCreditCodeCount}
+            disabled={gate.busy !== null}
             onChange={(event) => setGeneralCreditCodeCount(event.target.value)}
             aria-label="Cantidad de códigos"
             className="h-10 rounded-xl border border-violet-200 bg-white px-3 text-sm font-bold dark:border-violet-500/20 dark:bg-slate-950"
@@ -602,12 +642,13 @@ export function DropAdminTools({
             min={1}
             max={100}
             value={generalCreditAmount}
+            disabled={gate.busy !== null}
             onChange={(event) => setGeneralCreditAmount(event.target.value)}
             aria-label="Credits por código"
             className="h-10 rounded-xl border border-violet-200 bg-white px-3 text-sm font-bold dark:border-violet-500/20 dark:bg-slate-950"
           />
           <button
-            disabled={busy === "general-credit-codes"}
+            disabled={gate.busy !== null}
             className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-xs font-black text-white disabled:opacity-50"
           >
             {busy === "general-credit-codes" ? (
