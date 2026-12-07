@@ -16,6 +16,8 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useWalletActionGate } from "@/lib/drops/use-wallet-action-gate";
+import { ActionButton } from "@/components/ui/action-button";
 
 type Mission = {
   id: string;
@@ -97,7 +99,9 @@ function metricLabel(metric: Community["metricType"]) {
 }
 
 export function RewardsSection() {
+  const gate = useWalletActionGate();
   const [data, setData] = useState<Snapshot>(EMPTY);
+  const [loadError, setLoadError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -127,8 +131,11 @@ export function RewardsSection() {
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || "No se pudieron cargar Rewards.");
+      if (!Array.isArray(body.missions) || !Array.isArray(body.founders) || !Array.isArray(body.community) || !Array.isArray(body.drops)) throw new Error("Respuesta de Rewards no válida.");
       setData(body);
+      setLoadError(false);
     } catch (error) {
+      setLoadError(true);
       toast.error(error instanceof Error ? error.message : "No se pudieron cargar Rewards.");
     } finally {
       setLoading(false);
@@ -141,6 +148,7 @@ export function RewardsSection() {
 
   async function createMission(event: FormEvent) {
     event.preventDefault();
+    if (loadError || !gate.tryAcquire("mission-create")) return;
     setBusy("mission-create");
     try {
       const response = await fetch("/api/admin/rewards/missions", {
@@ -164,10 +172,12 @@ export function RewardsSection() {
       toast.error(error instanceof Error ? error.message : "No se pudo crear la misión.");
     } finally {
       setBusy(null);
+      gate.release();
     }
   }
 
   async function missionAction(id: string, action: "activate" | "pause" | "archive" | "draft") {
+    if (loadError || !gate.tryAcquire(`mission-${id}`)) return;
     setBusy(`mission-${id}`);
     try {
       const response = await fetch(`/api/admin/rewards/missions/${id}`, {
@@ -182,11 +192,13 @@ export function RewardsSection() {
       toast.error(error instanceof Error ? error.message : "No se pudo actualizar la misión.");
     } finally {
       setBusy(null);
+      gate.release();
     }
   }
 
   async function deleteMission(id: string) {
     if (!confirm("¿Eliminar esta misión? Solo se permite si no tiene completaciones y no está activa.")) return;
+    if (loadError || !gate.tryAcquire(`mission-${id}`)) return;
     setBusy(`mission-${id}`);
     try {
       const response = await fetch(`/api/admin/rewards/missions/${id}`, {
@@ -200,11 +212,13 @@ export function RewardsSection() {
       toast.error(error instanceof Error ? error.message : "No se pudo eliminar la misión.");
     } finally {
       setBusy(null);
+      gate.release();
     }
   }
 
   async function grantFounder(event: FormEvent) {
     event.preventDefault();
+    if (loadError || !gate.tryAcquire("founder-create")) return;
     setBusy("founder-create");
     try {
       const response = await fetch("/api/admin/rewards/founders", {
@@ -222,10 +236,12 @@ export function RewardsSection() {
       toast.error(error instanceof Error ? error.message : "No se pudo asignar Founding Member.");
     } finally {
       setBusy(null);
+      gate.release();
     }
   }
 
   async function toggleFounder(founder: Founder) {
+    if (loadError || !gate.tryAcquire(`founder-${founder.id}`)) return;
     setBusy(`founder-${founder.id}`);
     try {
       const response = await fetch(`/api/admin/rewards/founders/${founder.id}`, {
@@ -240,11 +256,13 @@ export function RewardsSection() {
       toast.error(error instanceof Error ? error.message : "No se pudo actualizar Founding Member.");
     } finally {
       setBusy(null);
+      gate.release();
     }
   }
 
   async function createCommunity(event: FormEvent) {
     event.preventDefault();
+    if (loadError || !gate.tryAcquire("community-create")) return;
     setBusy("community-create");
     try {
       const response = await fetch("/api/admin/rewards/community", {
@@ -274,10 +292,12 @@ export function RewardsSection() {
       toast.error(error instanceof Error ? error.message : "No se pudo crear Community Unlock.");
     } finally {
       setBusy(null);
+      gate.release();
     }
   }
 
   async function communityAction(id: string, action: "activate" | "deactivate" | "archive") {
+    if (loadError || !gate.tryAcquire(`community-${id}`)) return;
     setBusy(`community-${id}`);
     try {
       const response = await fetch(`/api/admin/rewards/community/${id}`, {
@@ -292,11 +312,13 @@ export function RewardsSection() {
       toast.error(error instanceof Error ? error.message : "No se pudo actualizar Community Unlock.");
     } finally {
       setBusy(null);
+      gate.release();
     }
   }
 
   async function deleteCommunity(id: string) {
     if (!confirm("¿Eliminar este Community Unlock en borrador?")) return;
+    if (loadError || !gate.tryAcquire(`community-${id}`)) return;
     setBusy(`community-${id}`);
     try {
       const response = await fetch(`/api/admin/rewards/community/${id}`, {
@@ -309,6 +331,7 @@ export function RewardsSection() {
       toast.error(error instanceof Error ? error.message : "No se pudo eliminar Community Unlock.");
     } finally {
       setBusy(null);
+      gate.release();
     }
   }
 
@@ -322,6 +345,7 @@ export function RewardsSection() {
 
   return (
     <div className="space-y-7">
+      {loadError && <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">Rewards no verificados. Actualiza antes de realizar cambios. <ActionButton tone="neutral" disabled={gate.busy !== null} onClick={() => void load()}>Reintentar Rewards</ActionButton></div>}
       <section className="rounded-[2rem] border border-violet-200/70 bg-[radial-gradient(circle_at_top_right,rgba(124,58,237,.12),transparent_36%),white] p-6 shadow-sm dark:border-violet-500/20 dark:bg-[radial-gradient(circle_at_top_right,rgba(124,58,237,.13),transparent_36%),#0b1421] sm:p-8">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -336,7 +360,7 @@ export function RewardsSection() {
               Las misiones entregan Bonus Credits genéricos. El cliente decide en qué Drop convertirlos en Bonus Entry. Nunca suman a la meta pagada.
             </p>
           </div>
-          <button type="button" onClick={() => void load()} className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 text-xs font-black text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+          <button type="button" disabled={gate.busy !== null} onClick={() => void load()} className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 text-xs font-black text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
             <RefreshCw className="h-4 w-4" />
             Actualizar
           </button>
@@ -350,15 +374,15 @@ export function RewardsSection() {
             <h3 className="font-black">Crear misión</h3>
           </div>
           <div className="mt-4 space-y-3">
-            <input required value={missionTitle} onChange={(e) => setMissionTitle(e.target.value)} placeholder="Nombre de la misión" className="h-11 w-full rounded-xl border border-slate-200 bg-transparent px-3 text-sm font-bold dark:border-slate-700" />
-            <textarea value={missionDescription} onChange={(e) => setMissionDescription(e.target.value)} placeholder="Descripción para el cliente" className="min-h-20 w-full rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-slate-700" />
-            <select value={missionKind} onChange={(e) => setMissionKind(e.target.value as Mission["kind"])} className="h-11 w-full rounded-xl border border-slate-200 bg-transparent px-3 text-sm font-bold dark:border-slate-700">
+            <input required aria-label="Nombre de la misión" value={missionTitle} onChange={(e) => setMissionTitle(e.target.value)} placeholder="Nombre de la misión" className="h-11 w-full rounded-xl border border-slate-200 bg-transparent px-3 text-sm font-bold dark:border-slate-700" />
+            <textarea aria-label="Descripción de la misión" value={missionDescription} onChange={(e) => setMissionDescription(e.target.value)} placeholder="Descripción para el cliente" className="min-h-20 w-full rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-slate-700" />
+            <select aria-label="Tipo de misión" value={missionKind} onChange={(e) => setMissionKind(e.target.value as Mission["kind"])} className="h-11 w-full rounded-xl border border-slate-200 bg-transparent px-3 text-sm font-bold dark:border-slate-700">
               <option value="profile_complete">Perfil completo + contacto</option>
               <option value="first_device_activated">Primer dispositivo activado</option>
               <option value="first_paid_order">Primera compra pagada</option>
             </select>
-            <input required min={1} max={50} type="number" value={missionCredits} onChange={(e) => setMissionCredits(e.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-transparent px-3 text-sm font-bold dark:border-slate-700" />
-            <button disabled={busy === "mission-create"} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-violet-600 text-sm font-black text-white disabled:opacity-50">
+            <input required min={1} max={50} type="number" aria-label="Bonus Credits de la misión" value={missionCredits} onChange={(e) => setMissionCredits(e.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-transparent px-3 text-sm font-bold dark:border-slate-700" />
+            <button disabled={loadError || gate.busy !== null} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-violet-600 text-sm font-black text-white disabled:opacity-50">
               {busy === "mission-create" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
               Crear misión
             </button>
@@ -374,9 +398,9 @@ export function RewardsSection() {
             El número se asigna por secuencia y queda inmutable. Solo puede ocultarse del cliente.
           </p>
           <div className="mt-4 space-y-3">
-            <input required type="email" value={founderEmail} onChange={(e) => setFounderEmail(e.target.value)} placeholder="correo@cliente.com" className="h-11 w-full rounded-xl border border-amber-200 bg-white px-3 text-sm font-bold dark:border-amber-500/20 dark:bg-slate-950" />
-            <input value={founderNote} onChange={(e) => setFounderNote(e.target.value)} placeholder="Nota interna opcional" className="h-11 w-full rounded-xl border border-amber-200 bg-white px-3 text-sm dark:border-amber-500/20 dark:bg-slate-950" />
-            <button disabled={busy === "founder-create"} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-500 text-sm font-black text-slate-950 disabled:opacity-50">
+            <input required type="email" aria-label="Correo del Founding Member" value={founderEmail} onChange={(e) => setFounderEmail(e.target.value)} placeholder="correo@cliente.com" className="h-11 w-full rounded-xl border border-amber-200 bg-white px-3 text-sm font-bold dark:border-amber-500/20 dark:bg-slate-950" />
+            <input aria-label="Nota del Founding Member" value={founderNote} onChange={(e) => setFounderNote(e.target.value)} placeholder="Nota interna opcional" className="h-11 w-full rounded-xl border border-amber-200 bg-white px-3 text-sm dark:border-amber-500/20 dark:bg-slate-950" />
+            <button disabled={loadError || gate.busy !== null} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-500 text-sm font-black text-slate-950 disabled:opacity-50">
               {busy === "founder-create" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Award className="h-4 w-4" />}
               Asignar fundador
             </button>
@@ -415,7 +439,7 @@ export function RewardsSection() {
             )}
             <input required value={communityReward} onChange={(e) => setCommunityReward(e.target.value)} placeholder="Qué se desbloquea" className="h-11 w-full rounded-xl border border-emerald-200 bg-white px-3 text-sm font-bold dark:border-emerald-500/20 dark:bg-slate-950" />
             <textarea value={communityRewardDescription} onChange={(e) => setCommunityRewardDescription(e.target.value)} placeholder="Detalle del beneficio" className="min-h-16 w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-sm dark:border-emerald-500/20 dark:bg-slate-950" />
-            <button disabled={busy === "community-create"} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-black text-white disabled:opacity-50">
+            <button disabled={loadError || gate.busy !== null} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-black text-white disabled:opacity-50">
               {busy === "community-create" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
               Crear Community Unlock
             </button>
@@ -442,16 +466,16 @@ export function RewardsSection() {
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {mission.status !== "active" && mission.status !== "archived" && (
-                    <button onClick={() => void missionAction(mission.id, "activate")} disabled={busy === `mission-${mission.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-black text-white"><Play className="h-3.5 w-3.5" />Activar</button>
+                    <button onClick={() => void missionAction(mission.id, "activate")} disabled={loadError || gate.busy !== null} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-black text-white"><Play className="h-3.5 w-3.5" />Activar</button>
                   )}
                   {mission.status === "active" && (
-                    <button onClick={() => void missionAction(mission.id, "pause")} disabled={busy === `mission-${mission.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-amber-500 px-3 text-xs font-black text-slate-950"><PauseCircle className="h-3.5 w-3.5" />Pausar</button>
+                    <button onClick={() => void missionAction(mission.id, "pause")} disabled={loadError || gate.busy !== null} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-amber-500 px-3 text-xs font-black text-slate-950"><PauseCircle className="h-3.5 w-3.5" />Pausar</button>
                   )}
                   {mission.status !== "archived" && (
-                    <button onClick={() => void missionAction(mission.id, "archive")} disabled={busy === `mission-${mission.id}`} className="h-9 rounded-xl border border-slate-200 px-3 text-xs font-black dark:border-slate-700">Archivar</button>
+                    <button onClick={() => void missionAction(mission.id, "archive")} disabled={loadError || gate.busy !== null} className="h-9 rounded-xl border border-slate-200 px-3 text-xs font-black dark:border-slate-700">Archivar</button>
                   )}
                   {mission.status !== "active" && mission.completionCount === 0 && (
-                    <button onClick={() => void deleteMission(mission.id)} disabled={busy === `mission-${mission.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 px-3 text-xs font-black text-rose-600 dark:border-rose-500/30"><Trash2 className="h-3.5 w-3.5" />Eliminar</button>
+                    <button onClick={() => void deleteMission(mission.id)} disabled={loadError || gate.busy !== null} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 px-3 text-xs font-black text-rose-600 dark:border-rose-500/30"><Trash2 className="h-3.5 w-3.5" />Eliminar</button>
                   )}
                 </div>
               </div>
@@ -472,7 +496,7 @@ export function RewardsSection() {
                   <p className="font-black text-amber-600">{founderNumber(founder.founderNumber)}</p>
                   <p className="truncate text-xs font-bold text-slate-600 dark:text-slate-300">{founder.email}</p>
                 </div>
-                <button onClick={() => void toggleFounder(founder)} disabled={busy === `founder-${founder.id}`} className={`h-9 rounded-xl px-3 text-xs font-black ${founder.visible ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300" : "bg-slate-100 text-slate-500 dark:bg-slate-900"}`}>
+                <button onClick={() => void toggleFounder(founder)} disabled={loadError || gate.busy !== null} className={`h-9 rounded-xl px-3 text-xs font-black ${founder.visible ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300" : "bg-slate-100 text-slate-500 dark:bg-slate-900"}`}>
                   {founder.visible ? "Visible" : "Oculto"}
                 </button>
               </div>
@@ -503,10 +527,10 @@ export function RewardsSection() {
               <p className="mt-3 text-sm font-black text-emerald-700 dark:text-emerald-300"><Gift className="mr-1 inline h-4 w-4" />{item.rewardTitle}</p>
               {item.linkedDrop && <p className="mt-1 text-xs text-slate-500">Drop vinculado: {item.linkedDrop.title}</p>}
               <div className="mt-3 flex flex-wrap gap-2">
-                {item.status === "draft" && <button onClick={() => void communityAction(item.id, "activate")} disabled={busy === `community-${item.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-black text-white"><Play className="h-3.5 w-3.5" />Activar</button>}
-                {item.status === "active" && <button onClick={() => void communityAction(item.id, "deactivate")} disabled={busy === `community-${item.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-amber-500 px-3 text-xs font-black text-slate-950"><PauseCircle className="h-3.5 w-3.5" />Desactivar</button>}
-                {!["unlocked", "archived"].includes(item.status) && <button onClick={() => void communityAction(item.id, "archive")} disabled={busy === `community-${item.id}`} className="h-9 rounded-xl border border-slate-200 px-3 text-xs font-black dark:border-slate-700">Archivar</button>}
-                {item.status === "draft" && <button onClick={() => void deleteCommunity(item.id)} disabled={busy === `community-${item.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 px-3 text-xs font-black text-rose-600 dark:border-rose-500/30"><Trash2 className="h-3.5 w-3.5" />Eliminar</button>}
+                {item.status === "draft" && <button onClick={() => void communityAction(item.id, "activate")} disabled={loadError || gate.busy !== null} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-black text-white"><Play className="h-3.5 w-3.5" />Activar</button>}
+                {item.status === "active" && <button onClick={() => void communityAction(item.id, "deactivate")} disabled={loadError || gate.busy !== null} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-amber-500 px-3 text-xs font-black text-slate-950"><PauseCircle className="h-3.5 w-3.5" />Desactivar</button>}
+                {!["unlocked", "archived"].includes(item.status) && <button onClick={() => void communityAction(item.id, "archive")} disabled={loadError || gate.busy !== null} className="h-9 rounded-xl border border-slate-200 px-3 text-xs font-black dark:border-slate-700">Archivar</button>}
+                {item.status === "draft" && <button onClick={() => void deleteCommunity(item.id)} disabled={loadError || gate.busy !== null} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 px-3 text-xs font-black text-rose-600 dark:border-rose-500/30"><Trash2 className="h-3.5 w-3.5" />Eliminar</button>}
               </div>
             </div>
           ))}

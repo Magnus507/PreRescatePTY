@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useWalletActionGate } from "@/lib/drops/use-wallet-action-gate";
 import { DropAdminTools } from "@/app/(admin)/admin/_components/drops/DropAdminTools";
 
 type BonusCredit = {
@@ -122,6 +123,7 @@ function dropToDraft(drop: AdminDrop): DropDraft {
 }
 
 export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
+  const gate = useWalletActionGate();
   const [drops, setDrops] = useState<AdminDrop[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
@@ -176,6 +178,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
       return;
     }
 
+    if (!gate.tryAcquire("admin-upload")) return;
     setUploadingImageFor(target);
     try {
       const form = new FormData();
@@ -204,11 +207,13 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
       );
     } finally {
       setUploadingImageFor(null);
+      gate.release();
     }
   }
 
   async function createDrop(event: FormEvent) {
     event.preventDefault();
+    if (!gate.tryAcquire("admin-create")) return;
     setCreating(true);
     try {
       const response = await fetch("/api/admin/drops", {
@@ -230,6 +235,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
       );
     } finally {
       setCreating(false);
+      gate.release();
     }
   }
 
@@ -246,6 +252,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
       return;
     }
 
+    if (!gate.tryAcquire("admin-drop-action")) return;
     setActionId(drop.id);
     try {
       const response = await fetch(`/api/admin/drops/${drop.id}/status`, {
@@ -271,6 +278,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
       );
     } finally {
       setActionId(null);
+      gate.release();
     }
   }
 
@@ -281,6 +289,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
 
   async function saveEdit(event: FormEvent, drop: AdminDrop) {
     event.preventDefault();
+    if (!gate.tryAcquire("admin-drop-action")) return;
     setActionId(drop.id);
     try {
       const response = await fetch(`/api/admin/drops/${drop.id}`, {
@@ -302,6 +311,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
       );
     } finally {
       setActionId(null);
+      gate.release();
     }
   }
 
@@ -311,6 +321,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
     );
     if (!confirmed) return;
 
+    if (!gate.tryAcquire("admin-drop-action")) return;
     setActionId(drop.id);
     try {
       const response = await fetch(`/api/admin/drops/${drop.id}`, {
@@ -329,6 +340,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
       );
     } finally {
       setActionId(null);
+      gate.release();
     }
   }
 
@@ -341,6 +353,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
 
     if (!confirm(message)) return;
 
+    if (!gate.tryAcquire("admin-drop-action")) return;
     setActionId(drop.id);
     try {
       const response = await fetch(`/api/admin/drops/${drop.id}/archive`, {
@@ -367,6 +380,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
       );
     } finally {
       setActionId(null);
+      gate.release();
     }
   }
 
@@ -379,6 +393,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
       return;
     }
 
+    if (!gate.tryAcquire("admin-drop-action")) return;
     setActionId(drop.id);
     try {
       const response = await fetch(`/api/admin/drops/${drop.id}/draw`, {
@@ -398,11 +413,13 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
       );
     } finally {
       setActionId(null);
+      gate.release();
     }
   }
 
   async function grantBonus(event: FormEvent, drop: AdminDrop) {
     event.preventDefault();
+    if (!gate.tryAcquire("admin-drop-action")) return;
     setActionId(drop.id);
     try {
       const response = await fetch(`/api/admin/drops/${drop.id}/bonus`, {
@@ -430,11 +447,13 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
       );
     } finally {
       setActionId(null);
+      gate.release();
     }
   }
 
   async function generateCredits(event: FormEvent, drop: AdminDrop) {
     event.preventDefault();
+    if (!gate.tryAcquire("admin-drop-action")) return;
     setActionId(drop.id);
     try {
       const response = await fetch(
@@ -466,6 +485,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
       );
     } finally {
       setActionId(null);
+      gate.release();
     }
   }
 
@@ -508,6 +528,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              disabled={gate.busy !== null}
               onClick={() => setShowArchived((value) => !value)}
               className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 text-xs font-black text-slate-600 transition hover:border-amber-300 hover:text-amber-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             >
@@ -516,6 +537,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
             </button>
             <button
               type="button"
+              disabled={gate.busy !== null}
               onClick={() => void load()}
               className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 text-xs font-black text-slate-600 transition hover:border-primary/30 hover:text-primary dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             >
@@ -526,7 +548,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
         </div>
       </section>
 
-      <DropAdminTools onChanged={load} />
+      <DropAdminTools onChanged={load} gate={gate} />
 
       <form
         onSubmit={createDrop}
@@ -613,7 +635,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 className="hidden"
-                disabled={uploadingImageFor !== null}
+                disabled={gate.busy !== null || uploadingImageFor !== null}
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   if (file) void uploadDropImage(file, "create");
@@ -640,7 +662,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
 
         <div className="mt-5 flex justify-end">
           <button
-            disabled={creating}
+            disabled={gate.busy !== null}
             className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-primary px-5 text-sm font-black text-white shadow-lg shadow-primary/20 disabled:opacity-50"
           >
             {creating ? (
@@ -809,7 +831,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
                     {editable && (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={gate.busy !== null || busy}
                         onClick={() =>
                           editDropId === drop.id
                             ? setEditDropId(null)
@@ -826,7 +848,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
                       <>
                         <button
                           type="button"
-                          disabled={busy}
+                          disabled={gate.busy !== null || busy}
                           onClick={() => void changeStatus(drop, "activate")}
                           className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-black text-white disabled:opacity-50"
                         >
@@ -835,7 +857,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
                         </button>
                         <button
                           type="button"
-                          disabled={busy}
+                          disabled={gate.busy !== null || busy}
                           onClick={() => void deleteDrop(drop)}
                           className="inline-flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-black text-red-700 dark:border-red-500/20 dark:bg-red-500/5 dark:text-red-300"
                         >
@@ -849,7 +871,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
                       <>
                         <button
                           type="button"
-                          disabled={busy}
+                          disabled={gate.busy !== null || busy}
                           onClick={() => void changeStatus(drop, "deactivate")}
                           className="inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-xs font-black text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                         >
@@ -858,7 +880,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
                         </button>
                         <button
                           type="button"
-                          disabled={busy}
+                          disabled={gate.busy !== null || busy}
                           onClick={() =>
                             setBonusDropId(
                               bonusDropId === drop.id ? null : drop.id
@@ -875,7 +897,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
                     {canGenerateCredits && (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={gate.busy !== null || busy}
                         onClick={() => {
                           setCreditDropId(
                             creditDropId === drop.id ? null : drop.id
@@ -892,7 +914,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
                     {drop.status === "goal_reached" && (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={gate.busy !== null || busy}
                         onClick={() => void changeStatus(drop, "close")}
                         className="inline-flex items-center gap-2 rounded-2xl bg-slate-900 px-4 py-2.5 text-xs font-black text-white disabled:opacity-50"
                       >
@@ -904,7 +926,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
                     {drop.status === "closed" && (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={gate.busy !== null || busy}
                         onClick={() => void draw(drop)}
                         className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-2.5 text-xs font-black text-white shadow-lg shadow-primary/20 disabled:opacity-50"
                       >
@@ -921,7 +943,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
                       ["drawn", "finalized"].includes(drop.status) && (
                         <button
                           type="button"
-                          disabled={busy}
+                          disabled={gate.busy !== null || busy}
                           onClick={() => void updateArchive(drop, "archive")}
                           className="inline-flex items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-black text-amber-800 disabled:opacity-50 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300"
                         >
@@ -933,7 +955,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
                     {drop.archivedAt && (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={gate.busy !== null || busy}
                         onClick={() => void updateArchive(drop, "restore")}
                         className="inline-flex items-center gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-black text-emerald-700 disabled:opacity-50 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300"
                       >
@@ -945,7 +967,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
                     {!drop.archivedAt && drop.status === "drawn" && (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={gate.busy !== null || busy}
                         onClick={() => void changeStatus(drop, "finalize")}
                         className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-black text-white disabled:opacity-50"
                       >
@@ -1036,7 +1058,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
                               type="file"
                               accept="image/jpeg,image/png,image/webp"
                               className="hidden"
-                              disabled={uploadingImageFor !== null}
+                              disabled={gate.busy !== null || uploadingImageFor !== null}
                               onChange={(event) => {
                                 const file = event.target.files?.[0];
                                 if (file) void uploadDropImage(file, "edit");
@@ -1061,7 +1083,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
 
                       <div className="mt-3 flex flex-wrap items-center gap-2">
                         <button
-                          disabled={busy}
+                          disabled={gate.busy !== null || busy}
                           className="inline-flex h-10 items-center gap-2 rounded-xl bg-slate-900 px-4 text-xs font-black text-white disabled:opacity-50 dark:bg-white dark:text-slate-950"
                         >
                           <Save className="h-4 w-4" />
@@ -1112,7 +1134,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
                         />
                       </div>
                       <button
-                        disabled={busy}
+                        disabled={gate.busy !== null || busy}
                         className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl bg-amber-500 px-4 text-xs font-black text-slate-950 disabled:opacity-50"
                       >
                         <Ticket className="h-4 w-4" />
@@ -1155,7 +1177,7 @@ export function DropsSection({ searchQuery = "" }: { searchQuery?: string }) {
                           className="h-11 rounded-xl border border-blue-200 bg-white px-3 text-xs font-bold outline-none dark:border-blue-500/20 dark:bg-slate-950"
                         />
                         <button
-                          disabled={busy}
+                          disabled={gate.busy !== null || busy}
                           className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-xs font-black text-white disabled:opacity-50"
                         >
                           {busy ? (
