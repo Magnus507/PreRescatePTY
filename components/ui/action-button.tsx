@@ -3,6 +3,8 @@ import { twMerge } from "tailwind-merge";
 
 const tones = {
   brand: "bg-brand text-white enabled:hover:bg-brand-hover",
+  danger: "bg-red-700 text-white enabled:hover:bg-red-800",
+  success: "bg-emerald-700 text-white enabled:hover:bg-emerald-800",
   info: "bg-blue-700 text-white enabled:hover:bg-blue-800",
   reward: "bg-violet-700 text-white enabled:hover:bg-violet-800",
   neutral: "border border-slate-300 bg-white text-slate-700 enabled:hover:bg-slate-100 dark:border-white/15 dark:bg-slate-900 dark:text-slate-100 dark:enabled:hover:bg-slate-800",

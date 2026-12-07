@@ -97,6 +97,37 @@ test.describe("Block 4 browser foundation", () => {
     }
 
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(main.getByRole("button", { name: /Chips disponibles/ })).toBeVisible();
+    await expect(main.getByLabel("Buscar en Dashboard")).toBeVisible();
+    await expect(main.getByRole("button", { name: "Actualizar", exact: true })).toBeEnabled();
+    await expect(main.getByText("Operativo", { exact: true })).toHaveCount(0);
+
+    if (testInfo.project.name === "chromium-mobile") {
+      const trigger = page.getByRole("button", { name: "Abrir menú de administración" });
+      const drawer = page.locator("#admin-mobile-navigation");
+      await expect(drawer).toHaveAttribute("inert", "");
+      await trigger.click();
+      await expect(drawer).not.toHaveAttribute("inert", "");
+      await expect(drawer.getByRole("button", { name: "Cerrar menú de administración" })).toBeFocused();
+      await expect(drawer.getByRole("link", { name: "Dashboard", exact: true })).toHaveAttribute("aria-current", "page");
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+      await expect(drawer).toHaveAttribute("inert", "");
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+        const bounds = await main.getByRole("button", { name: /Chips disponibles/ }).boundingBox();
+        expect(bounds).not.toBeNull();
+        expect(bounds.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width + 1);
+      }
+    } else {
+      await page.setViewportSize({ width: 2560, height: 1440 });
+      const bounds = await main.boundingBox();
+      expect(bounds.width).toBeGreaterThan(2100);
+      await expect(main.getByRole("button", { name: /Chips disponibles/ })).toBeVisible();
+    }
 
     await page.screenshot({
       path: testInfo.outputPath("admin-dashboard.png"),
