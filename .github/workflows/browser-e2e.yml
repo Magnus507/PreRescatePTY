@@ -1,3 +1,4 @@
+
 name: Browser E2E
 
 on:
@@ -19,7 +20,7 @@ permissions:
 jobs:
   browser-e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:17
@@ -65,11 +66,19 @@ jobs:
       - name: Install application dependencies
         run: npm ci
 
-      - name: Install pinned Playwright runner
-        run: npm install --no-save --package-lock=false @playwright/test@1.65.2
+      - name: Audit browser test dependencies
+        run: |
+          mkdir -p "$RUNNER_TEMP/browser-audit-deps"
+          cd "$RUNNER_TEMP/browser-audit-deps"
+          npm init -y
+          npm install --package-lock-only --ignore-scripts --save-exact @playwright/test@1.65.2 @axe-core/playwright@4.14.1
+          npm audit --audit-level=high
 
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      - name: Install pinned browser test dependencies
+        run: npm install --no-save --package-lock=false @playwright/test@1.65.2 @axe-core/playwright@4.14.1
+
+      - name: Install Chromium, Firefox and WebKit
+        run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Generate Prisma client
         run: npm run prisma:generate
@@ -107,6 +116,9 @@ jobs:
       - name: Run real-browser E2E
         run: npx playwright test
 
+      - name: Run public WCAG audit matrix
+        run: npx playwright test --config=playwright.public-audit.config.mjs
+
       - name: Upload browser evidence
         if: always()
         uses: actions/upload-artifact@v7
@@ -114,6 +126,7 @@ jobs:
           name: block4-browser-e2e-${{ github.run_id }}
           path: |
             playwright-report/
+            playwright-public-audit-report/
             test-results/
           if-no-files-found: warn
           retention-days: 30
