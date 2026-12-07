@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useMemo, useState } from "react";
 import {
   Award,
   CheckCircle2,
@@ -19,6 +19,7 @@ import {
 import { toast } from "sonner";
 import { RewardsPanel } from "./_components/RewardsPanel";
 import { ActionButton } from "@/components/ui/action-button";
+import { useWalletActionGate } from "@/lib/drops/use-wallet-action-gate";
 
 type DropStatus =
   | "active"
@@ -108,6 +109,9 @@ function formatDate(value: string | null | undefined) {
 export default function DropsPage() {
   const [data, setData] = useState<Snapshot>(EMPTY);
   const [loading, setLoading] = useState(true);
+  const [snapshotReady, setSnapshotReady] = useState(false);
+  const [snapshotError, setSnapshotError] = useState(false);
+  const gate = useWalletActionGate();
   const [assigningDropId, setAssigningDropId] = useState<string | null>(null);
   const [assigningCreditDropId, setAssigningCreditDropId] = useState<string | null>(null);
   const [bonusCreditCode, setBonusCreditCode] = useState("");
@@ -118,7 +122,10 @@ export default function DropsPage() {
     "drops" | "rewards" | "activity"
   >("drops");
 
-  const load = useCallback(async () => {
+  const readInFlight = useRef<Promise<void> | null>(null);
+  const load = useCallback(() => {
+    if (readInFlight.current) return readInFlight.current;
+    const pending = (async () => {
     try {
       const response = await fetch(`/api/drops?_t=${Date.now()}`, {
         cache: "no-store",
@@ -127,14 +134,25 @@ export default function DropsPage() {
       if (!response.ok) {
         throw new Error(body.error || "No se pudieron cargar los Drops.");
       }
+      if (!Number.isSafeInteger(body.availablePassCount) || body.availablePassCount < 0 || !Number.isSafeInteger(body.bonusCreditBalance) || body.bonusCreditBalance < 0 || !Array.isArray(body.drops) || !Array.isArray(body.passes) || !Array.isArray(body.bonusEntries)) {
+        throw new Error("Respuesta de saldos no válida.");
+      }
       setData(body);
+      setSnapshotReady(true);
+      setSnapshotError(false);
     } catch (error) {
+      setSnapshotReady(false);
+      setSnapshotError(true);
       toast.error(
         error instanceof Error ? error.message : "No se pudieron cargar los Drops."
       );
     } finally {
       setLoading(false);
     }
+    })();
+    readInFlight.current = pending;
+    void pending.finally(() => { if (readInFlight.current === pending) readInFlight.current = null; });
+    return pending;
   }, []);
 
   useEffect(() => {
@@ -162,6 +180,7 @@ export default function DropsPage() {
       return;
     }
 
+    if (!snapshotReady || !gate.tryAcquire("redeem-credit")) return;
     setRedeemingCredit(true);
     try {
       const response = await fetch("/api/drops/bonus-credits/redeem", {
@@ -191,8 +210,11 @@ export default function DropsPage() {
           ? error.message
           : "No se pudo reclamar el Bonus Credit."
       );
+      // A lost response may still have committed; reconcile before another action.
+      await load();
     } finally {
       setRedeemingCredit(false);
+      gate.release();
     }
   }
 
@@ -203,6 +225,7 @@ export default function DropsPage() {
       return;
     }
 
+    if (!snapshotReady || !gate.tryAcquire("redeem-pass")) return;
     setRedeemingPass(true);
     try {
       const response = await fetch("/api/drops/pass-codes/redeem", {
@@ -221,8 +244,11 @@ export default function DropsPage() {
       toast.error(
         error instanceof Error ? error.message : "No se pudo reclamar el Drop Pass."
       );
+      // A lost response may still have committed; reconcile before another action.
+      await load();
     } finally {
       setRedeemingPass(false);
+      gate.release();
     }
   }
 
@@ -232,6 +258,7 @@ export default function DropsPage() {
       return;
     }
 
+    if (!snapshotReady || !gate.tryAcquire("assign-credit")) return;
     setAssigningCreditDropId(dropId);
     try {
       const response = await fetch("/api/rewards/credits/spend", {
@@ -251,8 +278,11 @@ export default function DropsPage() {
       toast.error(
         error instanceof Error ? error.message : "No se pudo asignar el Bonus Credit."
       );
+      // A lost response may still have committed; reconcile before another action.
+      await load();
     } finally {
       setAssigningCreditDropId(null);
+      gate.release();
     }
   }
 
@@ -262,6 +292,7 @@ export default function DropsPage() {
       return;
     }
 
+    if (!snapshotReady || !gate.tryAcquire("assign-pass")) return;
     setAssigningDropId(dropId);
     try {
       const response = await fetch(
@@ -288,8 +319,11 @@ export default function DropsPage() {
       toast.error(
         error instanceof Error ? error.message : "No se pudo asignar el pase."
       );
+      // A lost response may still have committed; reconcile before another action.
+      await load();
     } finally {
       setAssigningDropId(null);
+      gate.release();
     }
   }
 
@@ -308,6 +342,12 @@ export default function DropsPage() {
 
   return (
     <div className="space-y-3 pb-[calc(env(safe-area-inset-bottom)+2rem)] sm:space-y-7 sm:pb-10">
+      {snapshotError && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          <span>Saldo no verificado. Actualiza antes de reclamar o asignar.</span>
+          <ActionButton tone="neutral" disabled={gate.busy !== null} onClick={() => void load()}>Actualizar saldos</ActionButton>
+        </div>
+      )}
       <section className="overflow-hidden rounded-[1.5rem] border border-slate-200/80 bg-[radial-gradient(circle_at_top_right,rgba(218,26,33,.14),transparent_34%),linear-gradient(135deg,#ffffff_0%,#f8fafc_100%)] p-4 shadow-[0_24px_70px_-46px_rgba(15,23,42,.3)] dark:border-white/10 dark:bg-[radial-gradient(circle_at_top_right,rgba(218,26,33,.16),transparent_34%),linear-gradient(135deg,#0c1422_0%,#07111d_100%)] sm:rounded-[2rem] sm:p-8">
         <div className="flex flex-col gap-4 sm:gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
@@ -331,7 +371,7 @@ export default function DropsPage() {
               </p>
               <div className="flex items-end gap-2 sm:mt-2 sm:gap-3">
                 <span className="text-3xl font-black tracking-[-0.06em] text-slate-950 dark:text-white sm:text-5xl">
-                  {data.availablePassCount}
+                  {snapshotReady ? data.availablePassCount : "—"}
                 </span>
                 <Ticket className="mb-0.5 h-5 w-5 text-[#DA1A21] sm:mb-1 sm:h-7 sm:w-7" />
               </div>
@@ -342,7 +382,7 @@ export default function DropsPage() {
               </p>
               <div className="flex items-end gap-2 sm:mt-2 sm:gap-3">
                 <span className="text-3xl font-black tracking-[-0.06em] text-slate-950 dark:text-white sm:text-5xl">
-                  {data.bonusCreditBalance}
+                  {snapshotReady ? data.bonusCreditBalance : "—"}
                 </span>
                 <Coins className="mb-0.5 h-5 w-5 text-violet-600 sm:mb-1 sm:h-7 sm:w-7" />
               </div>
@@ -388,7 +428,7 @@ export default function DropsPage() {
           (mobileSection === "rewards" ? "block" : "hidden")
         }
       >
-        <RewardsPanel onChanged={load} balanceOverride={data.bonusCreditBalance} />
+        <RewardsPanel onChanged={load} balanceOverride={snapshotReady ? data.bonusCreditBalance : undefined} walletReady={snapshotReady} gate={gate} />
 
       <section className="rounded-[1.35rem] border border-rose-200/70 bg-rose-50/40 p-4 dark:border-rose-500/20 dark:bg-rose-500/[0.04] sm:rounded-[1.75rem] sm:p-6">
         <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -406,6 +446,7 @@ export default function DropsPage() {
           <div className="flex w-full max-w-xl flex-col gap-2 sm:flex-row">
             <input
               value={passGrantCode}
+              disabled={!snapshotReady || gate.busy !== null}
               onChange={(event) => setPassGrantCode(event.target.value.toUpperCase())}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
@@ -420,7 +461,7 @@ export default function DropsPage() {
             />
             <ActionButton
               type="button"
-              disabled={redeemingPass || !passGrantCode.trim()}
+              disabled={!snapshotReady || gate.busy !== null || !passGrantCode.trim()}
               onClick={() => void redeemPassCode()}
               tone="brand"
               busy={redeemingPass}
@@ -452,6 +493,7 @@ export default function DropsPage() {
           <div className="flex w-full max-w-xl flex-col gap-2 sm:flex-row">
             <input
               value={bonusCreditCode}
+              disabled={!snapshotReady || gate.busy !== null}
               onChange={(event) =>
                 setBonusCreditCode(event.target.value.toUpperCase())
               }
@@ -468,7 +510,7 @@ export default function DropsPage() {
             />
             <ActionButton
               type="button"
-              disabled={redeemingCredit || !bonusCreditCode.trim()}
+              disabled={!snapshotReady || gate.busy !== null || !bonusCreditCode.trim()}
               onClick={() => void redeemCredit()}
               tone="info"
               busy={redeemingCredit}
@@ -634,11 +676,11 @@ export default function DropsPage() {
                     )}
 
                     {isOpen ? (
-                      <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-5">
+                      <div className="mt-3 grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 sm:mt-5">
                       <ActionButton
                         type="button"
                         disabled={
-                          !isOpen ||
+                          !snapshotReady || gate.busy !== null || !isOpen ||
                           !availablePass ||
                           assigningDropId !== null ||
                           assigningCreditDropId !== null
@@ -664,7 +706,7 @@ export default function DropsPage() {
                       <ActionButton
                         type="button"
                         disabled={
-                          !isOpen ||
+                          !snapshotReady || gate.busy !== null || !isOpen ||
                           data.bonusCreditBalance < 1 ||
                           assigningCreditDropId !== null ||
                           assigningDropId !== null
