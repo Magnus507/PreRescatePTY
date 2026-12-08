@@ -123,7 +123,7 @@ describe("POST /api/users/profile/photo", () => {
       accountId: ACCOUNT_ID,
       photoUrl: null,
     } as never);
-    mockPrisma.profile.update.mockResolvedValue({ id: PROFILE_ID } as never);
+    mockPrisma.profile.updateMany.mockResolvedValue({ count: 1 } as never);
 
     const res = await POST(request(jpegBytes(), PROFILE_ID));
     const json = await res.json();
@@ -136,9 +136,63 @@ describe("POST /api/users/profile/photo", () => {
       expect.stringContaining("profile_"),
       { width: 400, height: 400, quality: 80 }
     );
-    expect(mockPrisma.profile.update).toHaveBeenCalledWith({
-      where: { id: PROFILE_ID },
+    expect(mockPrisma.profile.updateMany).toHaveBeenCalledWith({
+      where: { id: PROFILE_ID, accountId: ACCOUNT_ID, photoUrl: null },
       data: { photoUrl: expect.stringContaining("profile-photos") },
     });
   });
+  it("rejects a stale upload and cleans only its new object", async () => {
+    setupDefaults();
+    const previous = "/api/image-proxy?bucket=profile-photos&path=old.webp";
+    const uploaded = "/api/image-proxy?bucket=profile-photos&path=new.webp";
+    mockOptimizeAndUploadImage.mockResolvedValue(uploaded);
+    mockPrisma.user.findUnique.mockResolvedValue({ accountId: ACCOUNT_ID } as never);
+    mockPrisma.profile.findUnique.mockResolvedValue({ id: PROFILE_ID, accountId: ACCOUNT_ID, photoUrl: previous } as never);
+    mockPrisma.profile.updateMany.mockResolvedValue({ count: 0 } as never);
+    const res = await POST(request(jpegBytes(), PROFILE_ID));
+    expect(res.status).toBe(409);
+    expect(mockPrisma.profile.updateMany).toHaveBeenCalledWith({
+      where: { id: PROFILE_ID, accountId: ACCOUNT_ID, photoUrl: previous },
+      data: { photoUrl: uploaded },
+    });
+    expect(mockCleanupUploadedObject).toHaveBeenCalledTimes(1);
+    expect(mockCleanupUploadedObject).toHaveBeenCalledWith(uploaded, { actorUserId: USER_ID, accountId: ACCOUNT_ID });
+  });
+
+  it("uses unique storage names even for repeated uploads", async () => {
+    setupDefaults();
+    mockPrisma.user.findUnique.mockResolvedValue({ accountId: ACCOUNT_ID } as never);
+    mockPrisma.profile.findUnique.mockResolvedValue({ id: PROFILE_ID, accountId: ACCOUNT_ID, photoUrl: null } as never);
+    mockPrisma.profile.updateMany.mockResolvedValue({ count: 1 } as never);
+    await POST(request(jpegBytes(), PROFILE_ID));
+    await POST(request(jpegBytes(), PROFILE_ID));
+    const paths = mockOptimizeAndUploadImage.mock.calls.map(call => call[2]);
+    expect(paths).toHaveLength(2);
+    expect(new Set(paths).size).toBe(2);
+    expect(paths.every(path => /^test-user-1\/profile_[0-9a-f-]{36}$/.test(path))).toBe(true);
+  });
+
+  it("does not delete the newly uploaded object after an indeterminate write failure", async () => {
+    setupDefaults();
+    mockPrisma.user.findUnique.mockResolvedValue({ accountId: ACCOUNT_ID } as never);
+    mockPrisma.profile.findUnique.mockResolvedValue({ id: PROFILE_ID, accountId: ACCOUNT_ID, photoUrl: null } as never);
+    mockPrisma.profile.updateMany.mockRejectedValue(new Error("connection interrupted"));
+    const res = await POST(request(jpegBytes(), PROFILE_ID));
+    expect(res.status).toBe(500);
+    expect(mockCleanupUploadedObject).not.toHaveBeenCalled();
+  });
+
+  it("creates a missing profile without overwriting a concurrent profile", async () => {
+    setupDefaults();
+    mockPrisma.user.findUnique.mockResolvedValue({ accountId: ACCOUNT_ID } as never);
+    mockPrisma.profile.findUnique.mockResolvedValue(null);
+    mockPrisma.profile.create.mockResolvedValue({ id: PROFILE_ID } as never);
+    const res = await POST(request(jpegBytes()));
+    expect(res.status).toBe(200);
+    expect(mockPrisma.profile.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ userId: USER_ID, accountId: ACCOUNT_ID }),
+    }));
+    expect(mockPrisma.profile.upsert).not.toHaveBeenCalled();
+  });
+
 });

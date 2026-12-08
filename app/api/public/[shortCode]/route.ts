@@ -5,6 +5,7 @@ import { ConfigRepository } from "@/domains/shared/repositories/config.repositor
 import { decrypt } from "@/lib/encryption";
 import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp } from "@/lib/request-ip";
+import { getManagedProfilePhotoPath } from "@/lib/public-access/profile-photo";
 import { resolvePublicProfileByChipShortCode } from "@/lib/public-access/resolve-public-profile-by-chip";
 
 export const dynamic = "force-dynamic";
@@ -221,7 +222,9 @@ export async function GET(
       allergies: isSafeReturnItemProfile ? "No aplica" : (decryptedAllergies || "No reportadas"),
       chronicConditions: isSafeReturnItemProfile ? "No aplica" : (decryptedConditions || "No reportadas"),
       medications: isSafeReturnItemProfile ? "No aplica" : (decrypt(profile.medications || "") || "No reportados"),
-      photoUrl: profile.photoUrl || null,
+      photoUrl: getManagedProfilePhotoPath(profile.photoUrl)
+        ? `/api/public/${encodeURIComponent(shortCode)}/photo`
+        : profile.photoUrl || null,
       isVerifiedAdmin: isDemo,
 
       // Public-safe organization context. Internal protocols, employee IDs,

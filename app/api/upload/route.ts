@@ -2,10 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { optimizeAndUploadImage } from "@/lib/storage-utils";
-import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp } from "@/lib/request-ip";
-import { cleanupUploadedObjectOrRecordOrphan } from "@/lib/storage-cleanup-outbox";
+import { persistProfilePhoto } from "@/lib/profile-photo-upload";
 
 const ALLOWED_BUCKETS = new Set(["general", "profile-photos"]);
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -114,51 +113,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "El contenido no corresponde a una imagen permitida" }, { status: 400 });
     }
 
-    let path = `${userId}/${Date.now()}`;
-    let options: { width?: number; height?: number; quality?: number } = { width: 800, quality: 75 };
-
     if (type === "profile") {
-      path = `${userId}/profile_${Date.now()}`;
-      options = { width: 400, height: 400, quality: 80 };
+      return await persistProfilePhoto(userId, targetProfileId, buffer);
     }
 
-    const publicUrl = await optimizeAndUploadImage(buffer, bucketName, path, options);
-
-    if (type === "profile") {
-      try {
-        if (targetProfileId) {
-          const [user, profile] = await Promise.all([
-            prisma.user.findUnique({ where: { id: userId }, select: { accountId: true } }),
-            prisma.profile.findUnique({ where: { id: targetProfileId }, select: { accountId: true, photoUrl: true } }),
-          ]);
-          if (!user?.accountId || user.accountId !== profile?.accountId) {
-            throw new Error("PROFILE_OWNERSHIP_MISMATCH");
-          }
-          await prisma.profile.update({ where: { id: targetProfileId }, data: { photoUrl: publicUrl } });
-          if (profile.photoUrl && profile.photoUrl !== publicUrl) {
-            await cleanupUploadedObjectOrRecordOrphan(profile.photoUrl, { actorUserId: userId, accountId: user.accountId });
-          }
-        } else {
-          const [user, existingProfile] = await Promise.all([
-            prisma.user.findUnique({ where: { id: userId }, select: { accountId: true } }),
-            prisma.profile.findUnique({ where: { userId }, select: { photoUrl: true } }),
-          ]);
-          await prisma.profile.upsert({
-            where: { userId },
-            update: { photoUrl: publicUrl },
-            create: { userId, photoUrl: publicUrl, firstName: "", lastName: "", bloodType: "Pendiente" },
-          });
-          if (existingProfile?.photoUrl && existingProfile.photoUrl !== publicUrl) {
-            await cleanupUploadedObjectOrRecordOrphan(existingProfile.photoUrl, { actorUserId: userId, accountId: user?.accountId });
-          }
-        }
-      } catch (error) {
-        console.error("PROFILE_PHOTO_UPDATE_ERROR", error);
-        const account = await prisma.user.findUnique({ where: { id: userId }, select: { accountId: true } }).catch(() => null);
-        await cleanupUploadedObjectOrRecordOrphan(publicUrl, { actorUserId: userId, accountId: account?.accountId });
-        throw error;
-      }
-    }
+    const publicUrl = await optimizeAndUploadImage(buffer, bucketName, `${userId}/${Date.now()}`, { width: 800, quality: 75 });
 
     const url = publicUrl.includes("?") ? `${publicUrl}&_t=${Date.now()}` : `${publicUrl}?_t=${Date.now()}`;
     return NextResponse.json({ url });
@@ -167,9 +126,6 @@ export async function POST(req: NextRequest) {
     const message = error instanceof Error ? error.message : "";
     if (["INVALID_MULTIPART_CONTENT_TYPE", "MULTIPART_BOUNDARY_NOT_FOUND", "INVALID_MULTIPART_BOUNDARY"].includes(message)) {
       return NextResponse.json({ error: "Solicitud de archivo inválida. Recarga la página e intenta nuevamente." }, { status: 400 });
-    }
-    if (message === "PROFILE_OWNERSHIP_MISMATCH") {
-      return NextResponse.json({ error: "No autorizado para modificar este perfil" }, { status: 403 });
     }
     return NextResponse.json({ error: "No se pudo procesar la imagen" }, { status: 500 });
   }
