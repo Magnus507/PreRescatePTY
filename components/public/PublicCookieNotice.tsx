@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
 const KEY = "prerescue_cookie_preferences";
@@ -8,6 +8,7 @@ const VERSION = "1.1";
 
 export default function PublicCookieNotice() {
   const [open, setOpen] = useState(false);
+  const preferencesButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) || "null");
@@ -24,12 +25,13 @@ export default function PublicCookieNotice() {
       // The notice is dismissible even when browser storage is unavailable.
     }
     setOpen(false);
+    preferencesButton.current?.focus();
   }
 
   return (
     <div className="mt-6 border-t border-white/10 pt-4">
       {open && (
-        <section aria-label="Consentimiento de cookies" className="mb-3 rounded-xl border border-slate-500 bg-[#0c1630] p-4">
+        <section id="public-cookie-notice" aria-label="Consentimiento de cookies" className="mb-3 rounded-xl border border-slate-500 bg-[#0c1630] p-4">
           <h2 className="font-bold text-white">Cookies y privacidad</h2>
           <p className="mt-2 text-sm leading-6 text-slate-300">
             Usamos almacenamiento necesario para el funcionamiento y la seguridad. La analítica opcional está desactivada.
@@ -40,7 +42,7 @@ export default function PublicCookieNotice() {
           </div>
         </section>
       )}
-      <button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)} className="min-h-[44px] min-w-[44px] rounded-lg px-2 py-2 text-sm text-slate-200 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Preferencias de cookies</button>
+      <button ref={preferencesButton} type="button" aria-expanded={open} aria-controls={open ? "public-cookie-notice" : undefined} onClick={() => setOpen(value => !value)} className="min-h-[44px] min-w-[44px] rounded-lg px-2 py-2 text-sm text-slate-200 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Preferencias de cookies</button>
     </div>
   );
 }
