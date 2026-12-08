@@ -6,11 +6,25 @@ const routes = ["/", "/comprar", "/como-funciona", "/para-quien-es", "/faq", "/c
 
 async function open(page, path) {
   const errors = [];
+  const failedAssets = [];
+  page.on("requestfailed", request => {
+    const url = new URL(request.url());
+    if (url.hostname === "127.0.0.1" && url.pathname.startsWith("/_next/")) {
+      failedAssets.push({ protocol: url.protocol, type: request.resourceType() });
+    }
+  });
+  await page.addInitScript(() => {
+    window.__auditCspDirectives = [];
+    document.addEventListener("securitypolicyviolation", event => {
+      window.__auditCspDirectives.push(event.effectiveDirective);
+    });
+  });
   page.on("pageerror", error => errors.push(error.name));
   page.on("crash", () => errors.push("PageCrash"));
   const response = await page.goto(path);
   expect(response?.ok(), path).toBe(true);
-  expect(new URL(page.url()).origin).toBe("http://127.0.0.1:3000");
+  expect(new URL(page.url()).origin).toBe("https://127.0.0.1:3000");
+  expect((await response.headerValue("content-security-policy")) ?? "").toContain("upgrade-insecure-requests");
   expect(new URL(page.url()).pathname).toBe(path);
   await expect(page.locator("#main-content")).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -22,8 +36,10 @@ async function open(page, path) {
       notice: !!document.getElementById("public-cookie-notice"),
       component: document.querySelector("[data-cookie-notice-ready]")?.getAttribute("data-cookie-notice-ready") ?? null,
       scripts: document.scripts.length,
+      secureContext: window.isSecureContext,
+      cspDirectives: window.__auditCspDirectives ?? [],
     })).catch(() => null);
-    throw new Error("Cookie notice hydration failed: " + JSON.stringify({ state, errors }), { cause: error });
+    throw new Error("Cookie notice hydration failed: " + JSON.stringify({ state, errors, failedAssets }), { cause: error });
   }
 }
 
