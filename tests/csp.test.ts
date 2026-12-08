@@ -96,6 +96,7 @@ describe("Content Security Policy", () => {
       "/e/ABC12345",
       "/forgot-password",
       "/login",
+      "/proyecto",
       "/registro",
       "/reset-password",
       "/dashboard",

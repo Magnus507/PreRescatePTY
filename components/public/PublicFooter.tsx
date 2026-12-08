@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import PublicCookieNotice from "./PublicCookieNotice";
 
 const groups = [
   {
@@ -62,7 +63,7 @@ export default function PublicFooter() {
                 <ul className="mt-3 space-y-1">
                   {group.links.map(([href, label]) => (
                     <li key={href}>
-                      <Link href={href} className="inline-flex min-h-11 items-center rounded-sm text-sm text-slate-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                      <Link href={href} className="flex min-h-[44px] min-w-[44px] w-full items-center rounded-sm px-1 py-2 text-sm text-slate-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
                         {label}
                       </Link>
                     </li>
@@ -73,6 +74,7 @@ export default function PublicFooter() {
           </div>
         </div>
 
+        <PublicCookieNotice />
         <p className="mt-9 border-t border-white/10 pt-6 text-xs leading-5 text-slate-400">
           © {new Date().getFullYear()} PreRescue ID · Panamá. PreRescue ID no reemplaza al 911, a los servicios médicos profesionales ni a los canales oficiales de emergencia.
         </p>

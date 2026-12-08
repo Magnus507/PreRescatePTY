@@ -23,6 +23,7 @@ const NONCE_PUBLIC_PREFIXES = [
   "/e",
   "/forgot-password",
   "/login",
+  "/proyecto",
   "/registro",
   "/reset-password",
 ] as const;

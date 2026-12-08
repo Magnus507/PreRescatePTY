@@ -52,13 +52,13 @@ export default function PublicNavbar() {
             </span>
           </Link>
 
-          <div className="hidden items-center gap-0.5 xl:flex">
+          <div className="hidden items-center gap-1 xl:flex">
             {NAV_LINKS.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 aria-current={pathname === link.href ? "page" : undefined}
-                className="inline-flex min-h-11 items-center rounded-xl px-2.5 py-2 text-[12px] font-bold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-colors hover:bg-white/[0.05] hover:text-slate-100 lg:px-3"
+                className="flex min-h-[44px] min-w-[44px] items-center rounded-xl px-2.5 py-2 whitespace-nowrap text-[12px] font-bold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-colors hover:bg-white/[0.05] hover:text-slate-100 lg:px-3"
               >
                 {link.label}
               </Link>
@@ -66,12 +66,12 @@ export default function PublicNavbar() {
           </div>
 
           <div className="hidden items-center gap-2.5 xl:flex">
-            <Link href="/login" className="inline-flex min-h-11 items-center px-2 py-2 text-xs font-bold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-colors hover:text-white">
+            <Link href="/login" className="flex min-h-[44px] min-w-[44px] items-center justify-center px-2 py-2 text-xs font-bold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-colors hover:text-white">
               Ingresar
             </Link>
             <Link
               href="/comprar"
-              className="group inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#DA1A21] px-4 text-xs font-extrabold text-white shadow-[0_12px_30px_-15px_rgba(218,26,33,.85)] transition-colors hover:bg-[#b3131a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="group flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#DA1A21] px-4 text-xs font-extrabold text-white shadow-[0_12px_30px_-15px_rgba(218,26,33,.85)] transition-colors hover:bg-[#b3131a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               Obtener ID
               <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
@@ -94,18 +94,18 @@ export default function PublicNavbar() {
 
             <div className="absolute right-0 top-[calc(100%+.65rem)] w-[min(88vw,21rem)] max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain rounded-2xl border border-white/[0.09] bg-[#060a12] p-2 shadow-[0_24px_70px_-25px_rgba(0,0,0,.95)]">
               <div className="grid gap-0.5">
-                <Link href="/" className="flex min-h-11 items-center rounded-xl px-3 text-sm font-bold text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white active:bg-white/[0.07]">Inicio</Link>
+                <Link href="/" className="flex min-h-[44px] min-w-[44px] items-center rounded-xl px-3 text-sm font-bold text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white active:bg-white/[0.07]">Inicio</Link>
                 {NAV_LINKS.map((link) => (
-                  <Link key={link.href} href={link.href} aria-current={pathname === link.href ? "page" : undefined} className="flex min-h-11 items-center rounded-xl px-3 text-sm font-bold text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white active:bg-white/[0.07]">
+                  <Link key={link.href} href={link.href} aria-current={pathname === link.href ? "page" : undefined} className="flex min-h-[44px] min-w-[44px] items-center rounded-xl px-3 text-sm font-bold text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white active:bg-white/[0.07]">
                     {link.label}
                   </Link>
                 ))}
               </div>
               <div className="mt-2 grid gap-2 border-t border-white/[0.07] pt-2">
-                <Link href="/login" className="flex min-h-11 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.035] text-sm font-bold text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+                <Link href="/login" className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.035] text-sm font-bold text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
                   Iniciar sesión
                 </Link>
-                <Link href="/comprar" className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#DA1A21] text-sm font-extrabold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                <Link href="/comprar" className="flex min-h-[48px] min-w-[44px] items-center justify-center gap-2 rounded-xl bg-[#DA1A21] text-sm font-extrabold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
                   Obtener PreRescue ID <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
