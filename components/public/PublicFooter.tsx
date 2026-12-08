@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import PublicCookieNotice from "./PublicCookieNotice";
 
 const groups = [
   {
@@ -73,6 +74,7 @@ export default function PublicFooter() {
           </div>
         </div>
 
+        <PublicCookieNotice />
         <p className="mt-9 border-t border-white/10 pt-6 text-xs leading-5 text-slate-400">
           © {new Date().getFullYear()} PreRescue ID · Panamá. PreRescue ID no reemplaza al 911, a los servicios médicos profesionales ni a los canales oficiales de emergencia.
         </p>
