@@ -1,6 +1,6 @@
 # Phase 2 — complementary public WCAG browser matrix
 
-This candidate adds a separate, fail-on-violation audit. The existing mandatory Browser E2E configuration and workflow remain unchanged. This is not a replacement or a full accessibility certification.
+This candidate adds a separate, fail-on-violation audit. The existing mandatory Browser E2E test configuration and assertions remain unchanged; the owner added the separate audit step to the existing workflow. This is not a replacement or a full accessibility certification.
 
 ## Execution in the existing isolated Browser E2E job
 
@@ -17,7 +17,7 @@ Preserve the existing `npx playwright test` step without any changes to its asse
 npx playwright test --config=playwright.public-audit.config.mjs
 ```
 
-Before enabling this step, review the resolved audit dependency tree, audit it for vulnerabilities, and confirm sufficient runner time. Extend the workflow artifact paths to include `playwright-public-audit-report/` (the audit's test-results are already under test-results/). Maintain existing artifact retention and permissions. No workflow or lockfile changes are included in this candidate. The opt-in dependencies must be installed before running it; the ordinary CI does not prove this new audit passed.
+Before enabling this step, review the resolved audit dependency tree, audit it for vulnerabilities, and confirm sufficient runner time. Extend the workflow artifact paths to include `playwright-public-audit-report/` (the audit's test-results are already under test-results/). Maintain existing artifact retention and permissions. The owner authorized and applied the workflow changes in c4fe785. The workflow installs the pinned tools and audits an isolated dependency lock before running both suites. The application lockfile remains unchanged. Ordinary CI alone does not prove that this new audit passed.
 
 ## Coverage and evidence
 
@@ -27,4 +27,6 @@ Before enabling this step, review the resolved audit dependency tree, audit it f
 - Each scan records rule IDs, impacts, counts and DOM targets for violations and incomplete results, together with engine version and browser. No contact submission, account login, production visitor data or emergency profile. No video, trace or screenshot capture in this separate configuration.
 - Incomplete checks require human review; empty violations alone do not establish WCAG 2.2 AA conformance. Desktop/mobile emulation is not physical-device testing or a screen-reader test.
 
-Remaining: execute against the integrated candidate (including contrast PR #175), remediate findings, verify screen readers, keyboard order/obstruction, 200%/400% zoom, dynamic states and real-device behavior. Field CWV and legal/commercial release gates are separate. Do not report this audit as successful before collecting actual run evidence.
+First audit (run 47940560151): 25 passed, 22 failed, 3 expected skips. Seventeen WebKit target-size test failures and five missing-consent test failures. Explicit target dimensions and a public necessary-only cookie notice have been added. Optional analytics remains disabled; no provider or new telemetry is mounted. The cookie policy text describes this actual implementation, not legal approval.
+
+Remaining: execute against the integrated candidate (including contrast PR #175), remediate remaining findings, verify screen readers, keyboard order/obstruction, 200%/400% zoom, dynamic states and real-device behavior. Field CWV and legal/commercial release gates are separate. Do not report this audit as successful before collecting actual run evidence.
