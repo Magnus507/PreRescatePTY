@@ -70,7 +70,7 @@ const session = {
   expires: "2099-01-01T00:00:00.000Z",
 };
 
-function request(path: string, body: Record<string, unknown>) {
+function request(path: string, body: unknown) {
   return new NextRequest(`http://localhost${path}`, {
     method: "POST",
     body: JSON.stringify(body),
@@ -102,7 +102,7 @@ function enabledUser() {
 describe("Block 2 MFA route matrix", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.requireFreshSession.mockResolvedValue({ authorized: true, session, current: {} });
+    mocks.requireFreshSession.mockResolvedValue({ authorized: true, session, current: { sessionVersion: 7 } });
     mocks.rateLimit.mockResolvedValue({ allowed: true });
     mocks.getClientIp.mockReturnValue("127.0.0.1");
     mocks.bcryptCompare.mockResolvedValue(true);
@@ -123,6 +123,47 @@ describe("Block 2 MFA route matrix", () => {
     mocks.isRecoveryCode.mockReturnValue(false);
     mocks.userUpdateMany.mockResolvedValue({ count: 1 });
     mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
+  });
+
+  it("DENY: JSON null bodies without touching MFA state", async () => {
+    for (const [handler, path] of [
+      [setupMfa, "/api/users/security/mfa/setup"],
+      [enableMfa, "/api/users/security/mfa/enable"],
+      [disableMfa, "/api/users/security/mfa/disable"],
+    ] as const) {
+      expect((await handler(request(path, null))).status).toBe(400);
+    }
+    expect(mocks.userFindUnique).not.toHaveBeenCalled();
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it("DENY: enrollment if the verified session or account state changed before the write", async () => {
+    mocks.userFindUnique.mockResolvedValue(setupUser());
+    mocks.userUpdateMany.mockResolvedValue({ count: 0 });
+    const response = await enableMfa(request("/api/users/security/mfa/enable", {
+      currentPassword: "correct", challenge: "challenge-token", code: "123456",
+    }));
+    expect(response.status).toBe(409);
+    expect(mocks.userUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "admin-1", accountId: "account-1", sessionVersion: 7, passwordHash: "hashed-password", mfaEnabled: false, mfaSecret: null, status: "active", deletedAt: null },
+    }));
+    expect(mocks.replaceMfaRecoveryCodes).not.toHaveBeenCalled();
+    expect(mocks.writeAuditLog).not.toHaveBeenCalled();
+    expect(await response.json()).not.toHaveProperty("recoveryCodes");
+  });
+
+  it("DENY: disable if the verified session or factor state changed before the write", async () => {
+    mocks.userFindUnique.mockResolvedValue(enabledUser());
+    mocks.userUpdateMany.mockResolvedValue({ count: 0 });
+    const response = await disableMfa(request("/api/users/security/mfa/disable", {
+      currentPassword: "correct", code: "123456",
+    }));
+    expect(response.status).toBe(409);
+    expect(mocks.userUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "admin-1", accountId: "account-1", sessionVersion: 7, passwordHash: "hashed-password", mfaEnabled: true, mfaSecret: "encrypted-secret", status: "active", deletedAt: null },
+    }));
+    expect(mocks.deleteMfaSecurityArtifacts).not.toHaveBeenCalled();
+    expect(mocks.writeAuditLog).not.toHaveBeenCalled();
   });
 
   it("DENY: setup without current password", async () => {
