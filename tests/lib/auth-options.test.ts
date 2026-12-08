@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   userFindUnique: vi.fn(),
   userUpdate: vi.fn(),
-  txUserUpdateMock: vi.fn(),
+  txUserUpdateManyMock: vi.fn(),
   transactionMock: vi.fn(),
   rateLimitMock: vi.fn(),
   getClientIpMock: vi.fn(),
@@ -80,9 +80,9 @@ describe("authOptions credentials flow", () => {
     mocks.isRecoveryCodeMock.mockReturnValue(false);
     mocks.bcryptCompareMock.mockResolvedValue(true);
     mocks.userUpdate.mockResolvedValue({});
-    mocks.txUserUpdateMock.mockResolvedValue({ sessionVersion: 1 });
+    mocks.txUserUpdateManyMock.mockResolvedValue({ count: 1 });
     mocks.transactionMock.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => callback({
-      user: { update: mocks.txUserUpdateMock },
+      user: { updateMany: mocks.txUserUpdateManyMock },
     }));
   });
 
@@ -193,10 +193,22 @@ describe("authOptions credentials flow", () => {
     );
 
     expect(first?.sessionVersion).toBe(1);
-    expect(mocks.txUserUpdateMock).toHaveBeenCalledWith({
-      where: { id: "user-3" },
+    expect(mocks.txUserUpdateManyMock).toHaveBeenCalledWith({
+      where: {
+        id: "user-3",
+        email: mfaUser.email,
+        passwordHash: mfaUser.passwordHash,
+        sessionVersion: 0,
+        mfaEnabled: true,
+        mfaSecret: mfaUser.mfaSecret,
+        accountId: mfaUser.accountId,
+        role: mfaUser.role,
+        isAdmin: mfaUser.isAdmin,
+        adminRole: mfaUser.adminRole,
+        status: "active",
+        deletedAt: null,
+      },
       data: { sessionVersion: { increment: 1 } },
-      select: { sessionVersion: true },
     });
 
     await expect(
@@ -205,6 +217,20 @@ describe("authOptions credentials flow", () => {
         {} as never
       )
     ).rejects.toThrow("Código MFA inválido o ya utilizado");
+  });
+
+  it("DENY: recovery login cannot advance a session revoked during verification", async () => {
+    mocks.userFindUnique.mockResolvedValue(mfaUser);
+    mocks.isRecoveryCodeMock.mockReturnValue(true);
+    mocks.txUserUpdateManyMock.mockResolvedValue({ count: 0 });
+    await expect(authorizeCredentials({
+      email: mfaUser.email, password: "Secret123!", mfaCode: "RECOVERY-ONE",
+    }, {} as never)).rejects.toThrow("Código MFA inválido o ya utilizado");
+    expect(mocks.consumeMfaRecoveryCodeMock).toHaveBeenCalledTimes(1);
+    expect(mocks.txUserUpdateManyMock).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ sessionVersion: 0, passwordHash: mfaUser.passwordHash, mfaSecret: mfaUser.mfaSecret }),
+    }));
+    expect(mocks.userUpdate).not.toHaveBeenCalled();
   });
 
   it("FAIL CLOSED: denies login when the MFA backend degrades", async () => {

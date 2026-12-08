@@ -30,9 +30,9 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const currentPassword = typeof body.currentPassword === "string" ? body.currentPassword : "";
-  const challenge = typeof body.challenge === "string" ? body.challenge : "";
-  const code = typeof body.code === "string" ? body.code : "";
+  const currentPassword = typeof body?.currentPassword === "string" ? body.currentPassword : "";
+  const challenge = typeof body?.challenge === "string" ? body.challenge : "";
+  const code = typeof body?.code === "string" ? body.code : "";
   if (!currentPassword || !challenge || !code) {
     return NextResponse.json({ error: "Contraseña, challenge y código MFA son requeridos" }, { status: 400 });
   }
@@ -82,6 +82,10 @@ export async function POST(req: NextRequest) {
       const updated = await tx.user.updateMany({
         where: {
           id: user.id,
+          // Bind the write to the authenticated session and verified password.
+          sessionVersion: auth.current.sessionVersion,
+          passwordHash: user.passwordHash,
+          accountId: user.accountId,
           mfaEnabled: false,
           mfaSecret: null,
           status: "active",

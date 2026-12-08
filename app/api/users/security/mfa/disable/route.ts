@@ -30,8 +30,8 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const currentPassword = typeof body.currentPassword === "string" ? body.currentPassword : "";
-  const code = typeof body.code === "string" ? body.code : "";
+  const currentPassword = typeof body?.currentPassword === "string" ? body.currentPassword : "";
+  const code = typeof body?.code === "string" ? body.code : "";
   if (!currentPassword || !code) {
     return NextResponse.json({ error: "Contraseña y segundo factor son requeridos" }, { status: 400 });
   }
@@ -85,7 +85,16 @@ export async function POST(req: NextRequest) {
       }
 
       const updated = await tx.user.updateMany({
-        where: { id: user.id, mfaEnabled: true },
+        where: {
+          id: user.id,
+          accountId: user.accountId,
+          sessionVersion: auth.current.sessionVersion,
+          passwordHash: user.passwordHash,
+          mfaEnabled: true,
+          mfaSecret: user.mfaSecret,
+          status: "active",
+          deletedAt: null,
+        },
         data: {
           mfaEnabled: false,
           mfaSecret: null,
