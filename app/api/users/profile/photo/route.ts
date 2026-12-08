@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { optimizeAndUploadImage } from "@/lib/storage-utils";
-import { cleanupUploadedObjectOrRecordOrphan } from "@/lib/storage-cleanup-outbox";
 import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp } from "@/lib/request-ip";
+import { persistProfilePhoto } from "@/lib/profile-photo-upload";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -93,100 +91,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { accountId: true },
-    });
-    if (!user?.accountId) {
-      return NextResponse.json({ error: "Cuenta no disponible" }, { status: 400 });
-    }
-
-    let targetProfileId = requestedProfileId;
-    let previousPhotoUrl: string | null = null;
-
-    if (requestedProfileId) {
-      const profile = await prisma.profile.findUnique({
-        where: { id: requestedProfileId },
-        select: { id: true, accountId: true, photoUrl: true },
-      });
-
-      if (!profile || profile.accountId !== user.accountId) {
-        return NextResponse.json(
-          { error: "No autorizado para modificar este perfil" },
-          { status: 403 }
-        );
-      }
-
-      previousPhotoUrl = profile.photoUrl;
-    } else {
-      const profile = await prisma.profile.findUnique({
-        where: { userId },
-        select: { id: true, accountId: true, photoUrl: true },
-      });
-
-      if (profile && profile.accountId !== user.accountId) {
-        return NextResponse.json(
-          { error: "No autorizado para modificar este perfil" },
-          { status: 403 }
-        );
-      }
-
-      if (profile) {
-        targetProfileId = profile.id;
-        previousPhotoUrl = profile.photoUrl;
-      }
-    }
-
-    const path = `${userId}/profile_${Date.now()}`;
-    const publicUrl = await optimizeAndUploadImage(
-      buffer,
-      "profile-photos",
-      path,
-      { width: 400, height: 400, quality: 80 }
-    );
-
-    try {
-      if (targetProfileId) {
-        await prisma.profile.update({
-          where: { id: targetProfileId },
-          data: { photoUrl: publicUrl },
-        });
-      } else {
-        const created = await prisma.profile.upsert({
-          where: { userId },
-          update: { photoUrl: publicUrl },
-          create: {
-            userId,
-            accountId: user.accountId,
-            photoUrl: publicUrl,
-            firstName: "",
-            lastName: "",
-            bloodType: "Pendiente",
-          },
-          select: { id: true },
-        });
-        targetProfileId = created.id;
-      }
-    } catch (error) {
-      await cleanupUploadedObjectOrRecordOrphan(publicUrl, {
-        actorUserId: userId,
-        accountId: user.accountId,
-      }).catch(() => null);
-      throw error;
-    }
-
-    if (previousPhotoUrl && previousPhotoUrl !== publicUrl) {
-      await cleanupUploadedObjectOrRecordOrphan(previousPhotoUrl, {
-        actorUserId: userId,
-        accountId: user.accountId,
-      }).catch(() => null);
-    }
-
-    const url = publicUrl.includes("?")
-      ? `${publicUrl}&_t=${Date.now()}`
-      : `${publicUrl}?_t=${Date.now()}`;
-
-    return NextResponse.json({ url, profileId: targetProfileId });
+    return await persistProfilePhoto(userId, requestedProfileId, buffer);
   } catch (error) {
     console.error("PROFILE_PHOTO_UPLOAD_ERROR", error);
     return NextResponse.json(

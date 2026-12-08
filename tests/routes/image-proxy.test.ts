@@ -13,6 +13,15 @@ vi.mock('@/lib/auth', () => ({
   authOptions: {},
 }))
 
+const mockFreshSession = vi.hoisted(() => vi.fn())
+const mockProfileFindMany = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/rbac', () => ({
+  requireFreshSession: mockFreshSession,
+  GENERAL_ADMIN_ROLES: ['admin', 'superadmin'],
+  requiresAdminMfa: (isAdmin: boolean, enabled: boolean) => isAdmin && !enabled && process.env.ADMIN_MFA_ENFORCEMENT_ENABLED === 'true',
+}))
+vi.mock('@/lib/prisma', () => ({ prisma: { profile: { findMany: mockProfileFindMany } } }))
+
 const mockRateLimit = vi.hoisted(() => vi.fn())
 const mockGetClientIp = vi.hoisted(() => vi.fn())
 
@@ -54,6 +63,8 @@ function createGetRequest(params: Record<string, string> = {}): NextRequest {
 }
 
 function setupDefaultMocks() {
+  mockFreshSession.mockResolvedValue({ authorized: false })
+  mockProfileFindMany.mockResolvedValue([])
   mockGetClientIp.mockReturnValue('127.0.0.1')
   mockRateLimit.mockResolvedValue({ allowed: true, remaining: 199, resetAt: Date.now() + 60000 })
   mockCreateClient.mockImplementation(() => undefined)
@@ -81,6 +92,8 @@ async function importRoute() {
 describe('GET /api/image-proxy', () => {
   beforeEach(() => {
     resetAllMocks()
+    mockFreshSession.mockReset()
+    mockProfileFindMany.mockReset()
     mockRateLimit.mockReset()
     mockGetClientIp.mockReset()
     mockDownload.mockReset()
@@ -278,18 +291,74 @@ describe('GET /api/image-proxy', () => {
 
   // ─── Happy path: public bucket ──────────────────────────────────────────
 
-  it('13. serves public profile photographs without persistent caching', async () => {
+  function ownedPhoto() {
+    mockFreshSession.mockResolvedValue({ authorized: true, current: {
+      id: TEST_USER_ID, accountId: 'account-1', isAdmin: false, adminRole: null, mfaEnabled: false,
+    } })
+    mockProfileFindMany.mockResolvedValue([{ photoUrl: '/api/image-proxy?bucket=profile-photos&path=user%2Ffile.webp' }])
+  }
+
+  it('13. serves an owned linked photo only to a fresh authenticated session without caching', async () => {
     const { GET } = await importRoute()
     setupDefaultMocks()
-
-    const req = createGetRequest({ bucket: 'profile-photos', path: 'user/file.webp' })
-    const res = await GET(req)
-
+    ownedPhoto()
+    const res = await GET(createGetRequest({ bucket: 'profile-photos', path: 'user/file.webp' }))
     expect(res.status).toBe(200)
     expect(res.headers.get('Content-Type')).toBe('image/webp')
     expect(res.headers.get('Cache-Control')).toBe('private, no-store, max-age=0')
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff')
-    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*')
+    expect(res.headers.get('Access-Control-Allow-Origin')).not.toBe('*')
+    expect(mockProfileFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ accountId: 'account-1' }),
+    }))
+  })
+
+  it('denies anonymous or revoked profile-photo requests before storage lookup', async () => {
+    const { GET } = await importRoute()
+    setupDefaultMocks()
+    expect((await GET(createGetRequest({ bucket: 'profile-photos', path: 'user/file.webp' }))).status).toBe(401)
+    expect(mockProfileFindMany).not.toHaveBeenCalled()
+    expect(mockDownload).not.toHaveBeenCalled()
+  })
+
+  it('denies foreign or unlinked photos before storage lookup', async () => {
+    const { GET } = await importRoute()
+    setupDefaultMocks()
+    ownedPhoto()
+    mockProfileFindMany.mockResolvedValue([])
+    expect((await GET(createGetRequest({ bucket: 'profile-photos', path: 'user/file.webp' }))).status).toBe(404)
+    expect(mockDownload).not.toHaveBeenCalled()
+  })
+
+  it('denies a reference resolving to a different object', async () => {
+    const { GET } = await importRoute()
+    setupDefaultMocks()
+    ownedPhoto()
+    mockProfileFindMany.mockResolvedValue([{ photoUrl: '/api/image-proxy?bucket=profile-photos&path=user%2Fother.webp' }])
+    expect((await GET(createGetRequest({ bucket: 'profile-photos', path: 'user/file.webp' }))).status).toBe(404)
+    expect(mockDownload).not.toHaveBeenCalled()
+  })
+
+  it('denies an administrator lacking mandatory MFA', async () => {
+    const { GET } = await importRoute()
+    setupDefaultMocks()
+    vi.stubEnv('ADMIN_MFA_ENFORCEMENT_ENABLED', 'true')
+    mockFreshSession.mockResolvedValue({ authorized: true, current: {
+      id: TEST_USER_ID, accountId: null, isAdmin: true, adminRole: 'admin', mfaEnabled: false,
+    } })
+    expect((await GET(createGetRequest({ bucket: 'profile-photos', path: 'user/file.webp' }))).status).toBe(403)
+    expect(mockDownload).not.toHaveBeenCalled()
+  })
+
+  it('does not grant global photo access to printing staff', async () => {
+    const { GET } = await importRoute()
+    setupDefaultMocks()
+    mockFreshSession.mockResolvedValue({ authorized: true, current: {
+      id: TEST_USER_ID, accountId: null, isAdmin: true, adminRole: 'imprenta', mfaEnabled: false,
+    } })
+    expect((await GET(createGetRequest({ bucket: 'profile-photos', path: 'user/file.webp' }))).status).toBe(403)
+    expect(mockProfileFindMany).not.toHaveBeenCalled()
+    expect(mockDownload).not.toHaveBeenCalled()
   })
 
   it('retains immutable caching for non-sensitive general assets', async () => {

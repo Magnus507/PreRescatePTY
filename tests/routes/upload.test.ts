@@ -293,10 +293,10 @@ describe('POST /api/upload', () => {
 
     // Mock the ownership check: user and profile share the same accountId
     const testUser = { accountId: 'test-account' }
-    const testProfile = { accountId: 'test-account' }
+    const testProfile = { id: 'target-profile-id', accountId: 'test-account', photoUrl: null }
     mockPrisma.user.findUnique.mockResolvedValue(testUser as never)
     mockPrisma.profile.findUnique.mockResolvedValue(testProfile as never)
-    mockPrisma.profile.update.mockResolvedValue({} as never)
+    mockPrisma.profile.updateMany.mockResolvedValue({ count: 1 } as never)
 
     const req = createUploadRequest({
       type: 'profile',
@@ -318,9 +318,9 @@ describe('POST /api/upload', () => {
     )
 
     // Verify profile photoUrl was updated (ownership matched)
-    expect(mockPrisma.profile.update).toHaveBeenCalledWith(
+    expect(mockPrisma.profile.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'target-profile-id' },
+        where: { id: 'target-profile-id', accountId: 'test-account', photoUrl: null },
         data: expect.objectContaining({ photoUrl: expect.any(String) }),
       })
     )
@@ -330,8 +330,8 @@ describe('POST /api/upload', () => {
     setupDefaultMocks()
     mockOptimizeAndUploadImage.mockResolvedValue('/api/image-proxy?bucket=profile-photos&path=raw-profile.webp')
     mockPrisma.user.findUnique.mockResolvedValue({ accountId: 'test-account' } as never)
-    mockPrisma.profile.findUnique.mockResolvedValue({ accountId: 'test-account', photoUrl: null } as never)
-    mockPrisma.profile.update.mockResolvedValue({} as never)
+    mockPrisma.profile.findUnique.mockResolvedValue({ id: 'target-profile-id', accountId: 'test-account', photoUrl: null } as never)
+    mockPrisma.profile.updateMany.mockResolvedValue({ count: 1 } as never)
 
     const res = await POST(createRawProfileUploadRequest())
     const json = await res.json()
@@ -344,9 +344,9 @@ describe('POST /api/upload', () => {
       expect.stringContaining(`${TEST_USER_ID}/profile_`),
       expect.objectContaining({ width: 400, height: 400, quality: 80 })
     )
-    expect(mockPrisma.profile.update).toHaveBeenCalledWith(
+    expect(mockPrisma.profile.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'target-profile-id' },
+        where: { id: 'target-profile-id', accountId: 'test-account', photoUrl: null },
         data: expect.objectContaining({ photoUrl: expect.any(String) }),
       })
     )
@@ -365,18 +365,36 @@ describe('POST /api/upload', () => {
     expect(mockOptimizeAndUploadImage).toHaveBeenCalled()
   })
 
-  it('13. compensates the storage upload when the profile database update fails', async () => {
+  it('13. cleans only the losing upload when the profile changes concurrently', async () => {
     setupDefaultMocks()
     mockOptimizeAndUploadImage.mockResolvedValue('/api/image-proxy?bucket=profile-photos&path=profile.webp')
     mockPrisma.user.findUnique.mockResolvedValue({ accountId: 'test-account' } as never)
-    mockPrisma.profile.findUnique.mockResolvedValue({ accountId: 'test-account' } as never)
-    mockPrisma.profile.update.mockRejectedValue(new Error('DATABASE_WRITE_FAILED'))
-
+    mockPrisma.profile.findUnique.mockResolvedValue({ id: 'target-profile-id', accountId: 'test-account', photoUrl: null } as never)
+    mockPrisma.profile.updateMany.mockResolvedValue({ count: 0 } as never)
     const res = await POST(createUploadRequest({ type: 'profile', profileId: 'target-profile-id' }))
-    expect(res.status).toBe(500)
+    expect(res.status).toBe(409)
+    expect(mockCleanupUploadedObject).toHaveBeenCalledTimes(1)
     expect(mockCleanupUploadedObject).toHaveBeenCalledWith(
       '/api/image-proxy?bucket=profile-photos&path=profile.webp',
       expect.objectContaining({ actorUserId: TEST_USER_ID })
     )
+  })
+
+  it('14. denies a foreign profile before uploading bytes', async () => {
+    setupDefaultMocks()
+    mockPrisma.user.findUnique.mockResolvedValue({ accountId: 'test-account' } as never)
+    mockPrisma.profile.findUnique.mockResolvedValue({ id: 'target-profile-id', accountId: 'foreign-account', photoUrl: null } as never)
+    const res = await POST(createUploadRequest({ type: 'profile', profileId: 'target-profile-id' }))
+    expect(res.status).toBe(403)
+    expect(mockOptimizeAndUploadImage).not.toHaveBeenCalled()
+  })
+
+  it('15. preserves a potentially committed object after an indeterminate database failure', async () => {
+    setupDefaultMocks()
+    mockPrisma.user.findUnique.mockResolvedValue({ accountId: 'test-account' } as never)
+    mockPrisma.profile.findUnique.mockResolvedValue({ id: 'target-profile-id', accountId: 'test-account', photoUrl: null } as never)
+    mockPrisma.profile.updateMany.mockRejectedValue(new Error('DATABASE_WRITE_FAILED'))
+    expect((await POST(createRawProfileUploadRequest())).status).toBe(500)
+    expect(mockCleanupUploadedObject).not.toHaveBeenCalled()
   })
 })

@@ -914,7 +914,7 @@ function ProfileCard({
               className={`relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-[1.5rem] font-black text-xl shadow-inner cursor-pointer md:h-20 md:w-20 md:rounded-[1.75rem] ${isOwn ? 'bg-primary text-white' : 'bg-slate-100 text-slate-900'}`}
             >
                {profile.photoUrl ? (
-                 <Image src={profile.photoUrl} alt="Avatar" fill className="object-cover" />
+                 <Image src={profile.photoUrl} alt="Avatar" fill unoptimized className="object-cover" />
                ) : (
                  <div className="w-full h-full flex items-center justify-center">{initials}</div>
                )}
