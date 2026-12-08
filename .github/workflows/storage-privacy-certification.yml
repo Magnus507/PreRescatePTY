@@ -1,0 +1,86 @@
+name: Storage privacy certification (synthetic)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storage-privacy-synthetic
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TEST_STORAGE_URL: https://vgaverzjcdbkdwplsekd.supabase.co
+      TEST_STORAGE_SERVICE_KEY: ${{ secrets.DR_TARGET_SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Certify public-to-private transition with synthetic bytes
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import { createClient } from '@supabase/supabase-js';
+          import { randomUUID } from 'node:crypto';
+          import assert from 'node:assert/strict';
+
+          const url = process.env.TEST_STORAGE_URL;
+          const key = process.env.TEST_STORAGE_SERVICE_KEY;
+          assert.equal(url, 'https://vgaverzjcdbkdwplsekd.supabase.co', 'Unexpected target');
+          assert.ok(key, 'Missing isolated target secret');
+          const client = createClient(url, key, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          });
+          const bucket = 'privacy-synthetic-' + randomUUID();
+          const path = 'synthetic.png';
+          const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+          const options = { public: true, allowedMimeTypes: ['image/png'], fileSizeLimit: 1024 * 1024 };
+          const check = (result, label) => {
+            if (result.error) throw new Error(label + ' failed');
+            return result.data;
+          };
+          const direct = () => fetch(`${url}/storage/v1/object/public/${bucket}/${path}?probe=${randomUUID()}`, {
+            cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000),
+          });
+          const verifyBytes = async (response) => assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+          let created = false;
+          try {
+            check(await client.storage.createBucket(bucket, options), 'Create synthetic bucket');
+            created = true;
+            check(await client.storage.from(bucket).upload(path, bytes, {
+              contentType: 'image/png', cacheControl: '0', upsert: false,
+            }), 'Upload synthetic image');
+            const before = await direct();
+            assert.equal(before.status, 200, 'Public baseline failed');
+            await verifyBytes(before);
+            console.log('PUBLIC_BASELINE_PASS');
+            check(await client.storage.updateBucket(bucket, { ...options, public: false }), 'Make private');
+            const metadata = check(await client.storage.getBucket(bucket), 'Read bucket ACL');
+            assert.equal(metadata.public, false, 'Bucket remains public');
+            const after = await direct();
+            assert.ok([400, 401, 403, 404].includes(after.status), 'Anonymous request did not fail closed');
+            await after.body?.cancel();
+            console.log('ANONYMOUS_ACCESS_DENIED_PASS');
+            const authenticated = check(await client.storage.from(bucket).download(path), 'Server download');
+            await verifyBytes(authenticated);
+            console.log('PRIVATE_SERVER_DOWNLOAD_CHECKSUM_PASS');
+          } finally {
+            if (created) {
+              check(await client.storage.from(bucket).remove([path]), 'Synthetic object cleanup');
+              check(await client.storage.deleteBucket(bucket), 'Synthetic bucket cleanup');
+              const buckets = check(await client.storage.listBuckets(), 'Verify cleanup');
+              assert.ok(!buckets.some(b => b.name === bucket), 'Synthetic bucket remains');
+              console.log('SYNTHETIC_CLEANUP_PASS');
+            }
+          }
+          console.log('STORAGE_PRIVACY_GO');
+          JS
