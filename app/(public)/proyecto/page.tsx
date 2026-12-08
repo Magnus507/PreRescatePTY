@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import PublicNavbar from "@/components/public/PublicNavbar";
 import PublicFooter from "@/components/public/PublicFooter";
 
+// The middleware uses per-request nonce CSP for this route. Static HTML
+// cannot carry the nonce generated for an individual request.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: {
     absolute: "Proyecto — Próximamente | PreRescue ID",

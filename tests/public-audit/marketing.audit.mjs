@@ -24,7 +24,21 @@ async function open(page, path) {
   const response = await page.goto(path);
   expect(response?.ok(), path).toBe(true);
   expect(new URL(page.url()).origin).toBe("https://127.0.0.1:3000");
-  expect((await response.headerValue("content-security-policy")) ?? "").toContain("upgrade-insecure-requests");
+  const csp = (await response.headerValue("content-security-policy")) ?? "";
+  expect(csp).toContain("upgrade-insecure-requests");
+  if (path === "/proyecto") {
+    const scriptPolicy = csp.split(";").find(part => part.trim().startsWith("script-src ")) ?? "";
+    const nonce = scriptPolicy.match(/'nonce-([^']+)'/)?.[1];
+    expect(nonce, "Project page must retain request nonce CSP").toBeTruthy();
+    expect(scriptPolicy).toContain("'strict-dynamic'");
+    expect(scriptPolicy).not.toContain("'unsafe-inline'");
+    expect(scriptPolicy).not.toContain("'unsafe-eval'");
+    const scripts = await page.evaluate(() => Array.from(document.querySelectorAll("script[src]"))
+      .filter(script => new URL(script.src).origin === location.origin && new URL(script.src).pathname.startsWith("/_next/"))
+      .map(script => script.nonce));
+    expect(scripts.length, "Next bootstrap scripts must exist").toBeGreaterThan(0);
+    expect(scripts.every(value => value === nonce), "Next scripts must carry the response nonce").toBe(true);
+  }
   expect(new URL(page.url()).pathname).toBe(path);
   await expect(page.locator("#main-content")).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
