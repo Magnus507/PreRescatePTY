@@ -27,12 +27,16 @@ export default defineConfig({
   },
   webServer: {
     ...base.webServer,
-    command: "set -eu; umask 077; certdir=$(mktemp -d); trap 'rm -rf \"$certdir\"' EXIT; openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 1 -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 -keyout \"$certdir/key.pem\" -out \"$certdir/cert.pem\"; npm run dev -- --hostname 127.0.0.1 --port 3000 --experimental-https --experimental-https-key \"$certdir/key.pem\" --experimental-https-cert \"$certdir/cert.pem\"",
+    command: "set -eu; umask 077; certdir=$(mktemp -d); trap 'rm -rf \"$certdir\"' EXIT; openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 1 -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 -keyout \"$certdir/key.pem\" -out \"$certdir/cert.pem\"; node -e 'const u=new URL(process.env.DATABASE_URL); if (![\"localhost\",\"127.0.0.1\"].includes(u.hostname)||u.pathname!==\"/prerescate_e2e\") process.exit(1)'; rm -rf .next; npm run build; NODE_ENV=production node tests/public-audit/serve-production.mjs \"$certdir/key.pem\" \"$certdir/cert.pem\"",
+    timeout: 600_000,
     url: origin + "/login",
     ignoreHTTPSErrors: true,
     reuseExistingServer: false,
     env: {
       NEXTAUTH_URL: origin,
+      CRON_SECRET: "ci-only-cron-secret-placeholder",
+      UPSTASH_REDIS_REST_URL: "https://ci-rate-limit.upstash.io",
+      UPSTASH_REDIS_REST_TOKEN: "ci-only-upstash-token",
       NEXT_PUBLIC_SITE_URL: origin,
       NEXT_PUBLIC_APP_URL: origin,
     },

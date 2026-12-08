@@ -78,6 +78,17 @@ async function audit(page, info, state) {
     await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: "instant" }));
   }
   await stableLayout(page);
+  // Assert the actual responsive styling is present, not merely server HTML.
+  const styles = await page.evaluate(() => ({
+    navDisplay: getComputedStyle(document.querySelector("header[data-public-navigation] nav")).display,
+    loadedSheets: Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map(link => ({
+      path: new URL(link.href).pathname,
+      loaded: Boolean(link.sheet),
+    })),
+  }));
+  expect(styles.navDisplay, JSON.stringify(styles)).toBe("flex");
+  expect(styles.loadedSheets.length, "Compiled CSS must be linked").toBeGreaterThan(0);
+  expect(styles.loadedSheets.filter(sheet => !sheet.loaded), JSON.stringify(styles)).toEqual([]);
   const result = await new AxeBuilder({ page }).withTags(tags).analyze();
   const summary = rules => rules.map(rule => ({
     id: rule.id, impact: rule.impact, nodeCount: rule.nodes.length,
