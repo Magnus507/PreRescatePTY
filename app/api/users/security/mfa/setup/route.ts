@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const currentPassword = typeof body.currentPassword === "string" ? body.currentPassword : "";
+  const currentPassword = typeof body?.currentPassword === "string" ? body.currentPassword : "";
   if (!currentPassword) {
     return NextResponse.json({ error: "Confirma tu contraseña actual" }, { status: 400 });
   }

@@ -5,7 +5,7 @@ import bcrypt from "bcryptjs";
 import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp } from "@/lib/request-ip";
 import { decrypt } from "@/lib/encryption";
-import { User } from "@prisma/client";
+import type { Prisma, User } from "@prisma/client";
 import {
   consumeMfaRecoveryCode,
   consumeVerifiedMfaTotp,
@@ -30,6 +30,38 @@ export function isStoredSessionValid(
     typeof tokenSessionVersion === "number" &&
     currentUser.sessionVersion === tokenSessionVersion
   );
+}
+
+// Called within the same transaction as recovery-code consumption.
+// A thrown error rolls back both consumption and the attempted session renewal.
+export async function consumeRecoveryLogin(
+  tx: Prisma.TransactionClient,
+  user: Pick<User, "id" | "email" | "passwordHash" | "sessionVersion" | "mfaSecret" | "accountId" | "role" | "isAdmin" | "adminRole">,
+  mfaCode: string,
+): Promise<number> {
+  const consumed = await consumeMfaRecoveryCode(tx, user.id, mfaCode);
+  if (!consumed) throw new Error("INVALID_MFA");
+  // Do not issue a new session from a password/factor snapshot that
+  // was revoked or changed while recovery authentication was in flight.
+  const updated = await tx.user.updateMany({
+    where: {
+      id: user.id,
+      email: user.email,
+      passwordHash: user.passwordHash,
+      sessionVersion: user.sessionVersion,
+      mfaEnabled: true,
+      mfaSecret: user.mfaSecret,
+      accountId: user.accountId,
+      role: user.role,
+      isAdmin: user.isAdmin,
+      adminRole: user.adminRole,
+      status: "active",
+      deletedAt: null,
+    },
+    data: { sessionVersion: { increment: 1 } },
+  });
+  if (updated.count !== 1) throw new Error("INVALID_MFA");
+  return user.sessionVersion + 1;
 }
 
 export async function authorizeCredentials(
@@ -80,14 +112,7 @@ export async function authorizeCredentials(
     try {
       if (isRecoveryCode(mfaCode)) {
         effectiveSessionVersion = await prisma.$transaction(async (tx) => {
-          const consumed = await consumeMfaRecoveryCode(tx, user.id, mfaCode);
-          if (!consumed) throw new Error("INVALID_MFA");
-          const updated = await tx.user.update({
-            where: { id: user.id },
-            data: { sessionVersion: { increment: 1 } },
-            select: { sessionVersion: true },
-          });
-          return updated.sessionVersion;
+          return consumeRecoveryLogin(tx, user, mfaCode);
         });
       } else {
         const secret = decrypt(user.mfaSecret);
