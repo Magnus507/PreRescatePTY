@@ -6,7 +6,7 @@ import {
   Droplets, MessageCircle, Calendar, Pill
 } from "lucide-react";
 import Image from "next/image";
-import { formatEmergencyLocation } from "@/domains/shared/services/emergency-location";
+import { ManualWhatsAppLink } from "./ManualWhatsAppLink";
 
 interface IndustrialProfileEmergencyContact {
   fullName?: string;
@@ -44,7 +44,6 @@ interface IndustrialProfile {
 
 interface IndustrialProfileViewProps {
   profile: IndustrialProfile;
-  scanLocation?: string;
   isParamedic: boolean;
 }
 
@@ -52,20 +51,8 @@ function sanitizeTelPhone(phone: string) {
   return phone.replace(/[^\d+]/g, "");
 }
 
-function normalizeWhatsAppPhone(phone: string) {
-  const trimmed = phone.trim();
-  const withoutInternationalPrefix = trimmed.startsWith("+")
-    ? trimmed.slice(1)
-    : trimmed.startsWith("00")
-      ? trimmed.slice(2)
-      : trimmed;
-  const digits = withoutInternationalPrefix.replace(/\D/g, "");
-  return digits.length === 8 ? `507${digits}` : digits;
-}
-
-export function IndustrialProfileView({ profile, scanLocation = "", isParamedic }: IndustrialProfileViewProps) {
+export function IndustrialProfileView({ profile, isParamedic }: IndustrialProfileViewProps) {
   const org = profile.organization;
-  const personName = `${profile.firstName} ${profile.lastName}`.trim() || profile.displayName;
   const extras = profile.publicMedicalExtras;
   const ageLabel = profile.age ?? "No reportado";
   const sexLabel = profile.sex === "M" ? "Masculino" : profile.sex === "F" ? "Femenino" : "No reportado";
@@ -243,13 +230,6 @@ export function IndustrialProfileView({ profile, scanLocation = "", isParamedic 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {profile.emergencyContacts.map((contact: IndustrialProfileEmergencyContact, i: number) => {
               const contactPhone = sanitizeTelPhone(contact.phone);
-              const whatsappPhone = normalizeWhatsAppPhone(contact.phone);
-              const locInfo = formatEmergencyLocation(scanLocation);
-              const whatsappMessage = locInfo.text
-                ? `Hola ${contact.fullName}, ${personName} podría necesitar ayuda. Su ficha PreRescue ID fue escaneada recientemente.\n\n${locInfo.text}\n\nPor favor intenta contactarle o verifica si necesita asistencia.`
-                : `Hola ${contact.fullName}, ${personName} podría necesitar ayuda. Su ficha PreRescue ID fue escaneada recientemente. Por favor intenta contactarle o verifica si necesita asistencia.`;
-              const whatsappUrl = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(whatsappMessage)}`;
-
               return (
                 <div key={i} className="p-4 rounded-2xl bg-slate-800/40 border border-slate-700/50 space-y-4">
                   <div className="flex items-center gap-4">
@@ -265,9 +245,9 @@ export function IndustrialProfileView({ profile, scanLocation = "", isParamedic 
                     <a href={`tel:${contactPhone}`} className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-3 text-[10px] font-black uppercase tracking-widest text-white">
                       <Phone className="h-4 w-4" /> Llamar
                     </a>
-                    <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-3 py-3 text-[10px] font-black uppercase tracking-widest text-white">
+                    <ManualWhatsAppLink phone={contact.phone} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-3 py-3 text-[10px] font-black uppercase tracking-widest text-white">
                       <MessageCircle className="h-4 w-4" /> WhatsApp
-                    </a>
+                    </ManualWhatsAppLink>
                   </div>
                 </div>
               );

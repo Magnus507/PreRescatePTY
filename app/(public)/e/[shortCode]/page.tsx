@@ -36,7 +36,6 @@ export const metadata: Metadata = {
 export default function EmergencyProfilePage() {
   return (
     <div data-manual-contact-only>
-      <style>{`[data-manual-contact-only] button:has(.lucide-bell-ring){display:none!important}`}</style>
       <ManualContactHardening />
       <EmergencyProfileClient />
     </div>

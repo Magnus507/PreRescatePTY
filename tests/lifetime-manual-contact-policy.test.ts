@@ -106,6 +106,19 @@ describe("lifetime service + lifetime rescue + manual-contact policy guardrails"
     expect(hardener).toContain('attributeFilter: ["href"]');
   });
 
+  it("does not emit retired notification controls or location-rich WhatsApp links in public views", () => {
+    const page = source("app/(public)/e/[shortCode]/page.tsx");
+    const client = source("app/(public)/e/[shortCode]/client.tsx");
+    const industrial = source("app/(public)/e/[shortCode]/_components/IndustrialProfileView.tsx");
+    for (const view of [client, industrial]) {
+      expect(view).toContain("ManualWhatsAppLink");
+      expect(view).not.toContain("wa.me/");
+      expect(view).not.toContain("ManualAlertButton");
+      expect(view).not.toContain("/notify");
+    }
+    expect(page).not.toContain("button:has(.lucide-bell-ring)");
+  });
+
   it("removes obsolete automatic-alert and renewal UI from settings", () => {
     const layout = source("app/(app)/dashboard/configuracion/layout.tsx");
     const hardener = source("app/(app)/dashboard/configuracion/_components/LifetimePolicyHardening.tsx");

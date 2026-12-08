@@ -9,11 +9,11 @@ import {
   Heart, Phone, AlertTriangle, Droplets, Pill, 
   Activity, User, MessageCircle, Loader2, Calendar,
   ShieldCheck, Share2, Clock, Crown, ArrowLeft, Lightbulb, MousePointerClick,
-  Brain, Footprints, Baby, Eye, BellRing, Tag,
+  Brain, Footprints, Baby, Eye, Tag,
   Cat, BriefcaseBusiness, HeartHandshake, KeyRound, MapPin, RotateCcw
 } from "lucide-react";
 import { IndustrialProfileView } from "./_components/IndustrialProfileView";
-import { formatEmergencyLocation } from "@/domains/shared/services/emergency-location";
+import { ManualWhatsAppLink } from "./_components/ManualWhatsAppLink";
 
 interface EmergencyProfile {
   firstName: string;
@@ -75,17 +75,6 @@ interface EmergencyProfile {
 
 function sanitizeTelPhone(phone: string) {
   return phone.replace(/[^\d+]/g, "");
-}
-
-function normalizeWhatsAppPhone(phone: string) {
-  const trimmed = phone.trim();
-  const withoutInternationalPrefix = trimmed.startsWith("+")
-    ? trimmed.slice(1)
-    : trimmed.startsWith("00")
-      ? trimmed.slice(2)
-      : trimmed;
-  const digits = withoutInternationalPrefix.replace(/\D/g, "");
-  return digits.length === 8 ? `507${digits}` : digits;
 }
 
 /** v2: Special assistance badges shown below the patient name */
@@ -570,15 +559,13 @@ function PublicContactsBlock({ profile }: { profile: EmergencyProfile }) {
                   <Phone className="h-4 w-4" />
                   Llamar
                 </a>
-                <a
-                  href={`https://wa.me/${normalizeWhatsAppPhone(contact.phone)}`}
-                  target="_blank"
-                  rel="noreferrer"
+                <ManualWhatsAppLink
+                  phone={contact.phone}
                   className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-4 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-[#128C7E] transition-all"
                 >
                   <MessageCircle className="h-4 w-4" />
                   WhatsApp
-                </a>
+                </ManualWhatsAppLink>
               </div>
             </div>
           </div>
@@ -637,7 +624,7 @@ function CommunicationAssistanceCard({ vulnerabilityStatus }: { vulnerabilitySta
   );
 }
 
-function PublicSpecialAssistanceCard({ profile, scanLocation, whatsappUrls }: { profile: EmergencyProfile; scanLocation: string; whatsappUrls: Record<number, string> }) {
+function PublicSpecialAssistanceCard({ profile, scanLocation }: { profile: EmergencyProfile; scanLocation: string }) {
   const vulnerability = profile.vulnerabilityStatus;
   const hasVulnerability = !!(
     vulnerability?.hasCognitiveImpairment ||
@@ -698,7 +685,6 @@ function PublicSpecialAssistanceCard({ profile, scanLocation, whatsappUrls }: { 
           <div className="space-y-3">
             {profile.emergencyContacts.map((contact, idx) => {
               const phone = sanitizeTelPhone(contact.phone);
-              const whatsapp = whatsappUrls[idx] || `https://wa.me/${phone}`;
               return (
                 <div key={idx} className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -709,7 +695,7 @@ function PublicSpecialAssistanceCard({ profile, scanLocation, whatsappUrls }: { 
                     </div>
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-2">
                       <a href={`tel:${phone}`} className="inline-flex items-center justify-center gap-2 px-3 py-3 text-xs font-black uppercase tracking-widest text-white bg-slate-900 rounded-2xl hover:bg-slate-800 transition-all">Llamar</a>
-                      <a href={whatsapp} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 px-3 py-3 text-xs font-black uppercase tracking-widest text-white bg-[#25D366] rounded-2xl hover:bg-[#128C7E] transition-all">WhatsApp</a>
+                      <ManualWhatsAppLink phone={contact.phone} className="inline-flex items-center justify-center gap-2 px-3 py-3 text-xs font-black uppercase tracking-widest text-white bg-[#25D366] rounded-2xl hover:bg-[#128C7E] transition-all">WhatsApp</ManualWhatsAppLink>
                     </div>
                   </div>
                 </div>
@@ -859,8 +845,6 @@ function SafeReturnRecoveryPage({ profile }: { profile: EmergencyProfile }) {
   const area = moduleText(item, "area");
   const returnInstructions = moduleText(item, "returnInstructions");
 
-  const primaryWhatsApp = ownerPhone ? normalizeWhatsAppPhone(ownerPhone) : "";
-  const alternateWhatsApp = alternateContactPhone ? normalizeWhatsAppPhone(alternateContactPhone) : "";
 
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#eff8ff_0%,#f8fafc_45%,#ffffff_100%)] px-2.5 py-3 font-sans text-slate-950 min-[390px]:px-3 min-[390px]:py-4 sm:px-6 sm:py-8">
@@ -902,9 +886,9 @@ function SafeReturnRecoveryPage({ profile }: { profile: EmergencyProfile }) {
                 <a href={`tel:${sanitizeTelPhone(ownerPhone)}`} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-slate-950 px-3 py-3 text-xs font-black uppercase tracking-wider text-white">
                   <Phone className="h-4 w-4" /> Llamar
                 </a>
-                <a href={`https://wa.me/${primaryWhatsApp}`} target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-3 py-3 text-xs font-black uppercase tracking-wider text-white">
+                <ManualWhatsAppLink phone={ownerPhone} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-3 py-3 text-xs font-black uppercase tracking-wider text-white">
                   <MessageCircle className="h-4 w-4" /> WhatsApp
-                </a>
+                </ManualWhatsAppLink>
               </div>
             )}
           </section>
@@ -939,9 +923,9 @@ function SafeReturnRecoveryPage({ profile }: { profile: EmergencyProfile }) {
                 <a href={`tel:${sanitizeTelPhone(alternateContactPhone)}`} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-black uppercase text-slate-800">
                   <Phone className="h-4 w-4" /> Llamar
                 </a>
-                <a href={`https://wa.me/${alternateWhatsApp}`} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-black uppercase text-emerald-700">
+                <ManualWhatsAppLink phone={alternateContactPhone} className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-black uppercase text-emerald-700">
                   <MessageCircle className="h-4 w-4" /> WhatsApp
-                </a>
+                </ManualWhatsAppLink>
               </div>
             )}
           </section>
@@ -1030,9 +1014,9 @@ function PetRecoveryPage({
                     <a href={`tel:${sanitizeTelPhone(ownerPhone)}`} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 text-xs font-black uppercase tracking-wider text-white">
                       <Phone className="h-4 w-4" /> Llamar
                     </a>
-                    <a href={`https://wa.me/${normalizeWhatsAppPhone(ownerPhone)}`} target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-4 text-xs font-black uppercase tracking-wider text-white">
+                    <ManualWhatsAppLink phone={ownerPhone} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-4 text-xs font-black uppercase tracking-wider text-white">
                       <MessageCircle className="h-4 w-4" /> WhatsApp
-                    </a>
+                    </ManualWhatsAppLink>
                   </div>
                 )}
               </div>
@@ -1118,11 +1102,7 @@ export default function EmergencyPage() {
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<'unknown' | 'paramedic' | 'citizen' | 'special'>('unknown');
   const [scanLocation, setScanLocation] = useState("");
-  const [scanId, setScanId] = useState<string | null>(null);
-  const [manualAlertStatus, setManualAlertStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
-  const [manualAlertMessage, setManualAlertMessage] = useState("");
   const scanEffectKeyRef = useRef<string | null>(null);
-  const [whatsappUrls, setWhatsappUrls] = useState<Record<number, string>>({});
   const [scanTime] = useState(new Date().toLocaleString("es-PA", { 
     timeZone: "America/Panama",
     hour: '2-digit', 
@@ -1142,13 +1122,11 @@ export default function EmergencyPage() {
         const scanBody: Record<string, unknown> = { sourceType: normalizedSource };
         const registerScan = async (payload: Record<string, unknown>) => {
           try {
-            const response = await fetch(`/api/public/${shortCode}/scan`, {
+            await fetch(`/api/public/${shortCode}/scan`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(payload),
             });
-            const result = await response.json().catch(() => null);
-            if (response.ok && result?.scanId) setScanId(result.scanId);
           } catch {
             // The emergency profile remains usable even if scan telemetry is unavailable.
           }
@@ -1194,78 +1172,6 @@ export default function EmergencyPage() {
 
     load();
   }, [shortCode, normalizedSource]);
-
-  async function notifyEmergencyContacts() {
-    if (!scanId || manualAlertStatus === "sending" || manualAlertStatus === "sent") return;
-    setManualAlertStatus("sending");
-    setManualAlertMessage("");
-    try {
-      const response = await fetch(`/api/public/${shortCode}/scan/${scanId}/notify`, { method: "POST" });
-      const result = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(result?.error || "No se pudo enviar el aviso");
-      setManualAlertStatus("sent");
-      setManualAlertMessage(result?.message || "Aviso registrado.");
-    } catch (notifyError) {
-      setManualAlertStatus("error");
-      setManualAlertMessage(notifyError instanceof Error ? notifyError.message : "No se pudo enviar el aviso");
-    }
-  }
-
-  // Recompute WhatsApp URLs when scanLocation or profile updates
-  useEffect(() => {
-    if (!profile) return;
-    const petName = moduleText(profile.contextModules?.pet, "petName");
-    const personName = petName || `${profile.firstName} ${profile.lastName}`.trim() || profile.displayName;
-    const isPetProfile = !!profile.contextModules?.pet;
-    const publicProfileUrl = `${window.location.origin}/e/${shortCode}`;
-    const locInfo = formatEmergencyLocation(scanLocation);
-    const urls: Record<number, string> = {};
-    profile.emergencyContacts.forEach((contact, idx) => {
-      const whatsappPhone = normalizeWhatsAppPhone(contact.phone);
-      let message: string;
-      if (locInfo.mapsUrl) {
-        message = [
-          isPetProfile ? `Hola ${contact.fullName}, encontré a ${personName}.` : `Hola ${contact.fullName}, ${personName} podría necesitar ayuda.`,
-          isPetProfile ? `Su ficha PreRescue ID de mascota fue escaneada recientemente.` : `Su ficha PreRescue ID fue escaneada recientemente.`,
-          ``,
-          `Ubicación aproximada:`,
-          locInfo.mapsUrl,
-          ``,
-          `Ficha PreRescue ID:`,
-          publicProfileUrl,
-          ``,
-          `Por favor intenta contactarle o verifica si necesita asistencia.`,
-        ].join("\n");
-      } else if (scanLocation) {
-        message = [
-          isPetProfile ? `Hola ${contact.fullName}, encontré a ${personName}.` : `Hola ${contact.fullName}, ${personName} podría necesitar ayuda.`,
-          isPetProfile ? `Su ficha PreRescue ID de mascota fue escaneada recientemente.` : `Su ficha PreRescue ID fue escaneada recientemente.`,
-          ``,
-          `Ubicación aproximada:`,
-          scanLocation,
-          ``,
-          `Ficha PreRescue ID:`,
-          publicProfileUrl,
-          ``,
-          `Por favor intenta contactarle o verifica si necesita asistencia.`,
-        ].join("\n");
-      } else {
-        message = [
-          isPetProfile ? `Hola ${contact.fullName}, encontré a ${personName}.` : `Hola ${contact.fullName}, ${personName} podría necesitar ayuda.`,
-          isPetProfile ? `Su ficha PreRescue ID de mascota fue escaneada recientemente.` : `Su ficha PreRescue ID fue escaneada recientemente.`,
-          ``,
-          `No se pudo obtener ubicación exacta.`,
-          ``,
-          `Ficha PreRescue ID:`,
-          publicProfileUrl,
-          ``,
-          `Por favor intenta contactarle o verifica si necesita asistencia.`,
-        ].join("\n");
-      }
-      urls[idx] = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(message)}`;
-    });
-    setWhatsappUrls(urls);
-  }, [scanLocation, profile, shortCode]);
 
   if (loading) {
     return (
@@ -1475,13 +1381,7 @@ export default function EmergencyPage() {
               <ShieldCheck className="h-6 w-6" />
             </button>
           </div>
-          <ManualAlertButton
-            ready={!!scanId}
-            status={manualAlertStatus}
-            message={manualAlertMessage}
-            onClick={notifyEmergencyContacts}
-            dark
-          />
+
           <div className="space-y-3">
             <PublicContextBadges profile={profile} />
             {hasSpecialAssistance && (
@@ -1499,7 +1399,7 @@ export default function EmergencyPage() {
 
   // Corporate profile — route to IndustrialProfileView only for actual corporate profiles
   if (profile.profileType === "corporate") {
-    return <IndustrialProfileView profile={profile} scanLocation={scanLocation} isParamedic={view === 'paramedic'} />;
+    return <IndustrialProfileView profile={profile} isParamedic={view === 'paramedic'} />;
   }
 
   // Special assistance dedicated view
@@ -1531,7 +1431,7 @@ export default function EmergencyPage() {
 
         <main className="max-w-4xl mx-auto p-4 space-y-6">
           <PatientMedicalCard profile={profile} isParamedic={false} showAssistanceBadges={false} />
-          <PublicSpecialAssistanceCard profile={profile} scanLocation={scanLocation} whatsappUrls={whatsappUrls} />
+          <PublicSpecialAssistanceCard profile={profile} scanLocation={scanLocation} />
         </main>
       </div>
     );
@@ -1592,12 +1492,6 @@ export default function EmergencyPage() {
           <Share2 className="h-6 w-6 text-white/30" />
         </a>
 
-        <ManualAlertButton
-          ready={!!scanId}
-          status={manualAlertStatus}
-          message={manualAlertMessage}
-          onClick={notifyEmergencyContacts}
-        />
 
         {/* Citizen View — basic safe info + protocol */}
         {view === 'citizen' && (
@@ -1774,40 +1668,6 @@ const InstructionItem = ({ number, title, desc }: { number: string; title: strin
     <div><h3 className="font-black text-slate-900 uppercase tracking-tighter text-lg leading-tight">{title}</h3><p className="text-xs text-slate-500 leading-relaxed mt-2 font-medium">{desc}</p></div>
   </div>
 );
-
-function ManualAlertButton({
-  ready,
-  status,
-  message,
-  onClick,
-  dark = false,
-}: {
-  ready: boolean;
-  status: "idle" | "sending" | "sent" | "error";
-  message: string;
-  onClick: () => void;
-  dark?: boolean;
-}) {
-  const disabled = !ready || status === "sending" || status === "sent";
-  return (
-    <div className="space-y-2">
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onClick}
-        className={`flex min-h-14 w-full items-center justify-center gap-3 rounded-2xl px-5 py-4 text-sm font-black uppercase tracking-wider transition-all disabled:cursor-not-allowed disabled:opacity-60 ${dark ? "border border-white/30 bg-white/15 text-white hover:bg-white/25" : "border border-slate-200 bg-white text-slate-950 shadow-sm hover:border-red-200 hover:bg-red-50"}`}
-      >
-        {status === "sending" ? <Loader2 className="h-5 w-5 animate-spin" /> : <BellRing className="h-5 w-5" />}
-        {status === "sent" ? "Contactos avisados" : ready ? "Avisar a contactos" : "Preparando aviso"}
-      </button>
-      {message && (
-        <p className={`text-center text-xs font-bold ${status === "error" ? (dark ? "text-red-200" : "text-red-700") : dark ? "text-white/80" : "text-slate-600"}`}>
-          {message}
-        </p>
-      )}
-    </div>
-  );
-}
 
 const PublicExtraItem = ({ label, value, tone = "slate" }: { label: string; value: string; tone?: "slate" | "emerald" | "blue" }) => {
   const palette = {
