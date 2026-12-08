@@ -6,7 +6,7 @@ import { buildManualRescueWhatsAppUrl } from "@/lib/public-access/manual-whatsap
 export function ManualWhatsAppLink({ phone, className, children }: {
   phone: string | null | undefined;
   className?: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const href = buildManualRescueWhatsAppUrl(phone);
   if (!href) return null;
