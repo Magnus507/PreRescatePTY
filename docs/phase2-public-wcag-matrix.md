@@ -29,4 +29,6 @@ Before enabling this step, review the resolved audit dependency tree, audit it f
 
 First audit (run 47940560151): 25 passed, 22 failed, 3 expected skips. Seventeen WebKit target-size test failures and five missing-consent test failures. Explicit target dimensions and a public necessary-only cookie notice have been added. Optional analytics remains disabled; no provider or new telemetry is mounted. The cookie policy text describes this actual implementation, not legal approval.
 
+Second audit (run 47951034018): 27 passed, 20 failed, 3 expected skips. All Chromium scenarios passed. Firefox contact crashed during axe analysis; WebKit stopped before axe because the consent region was not found. The notice now has an explicit region role, server-visible initial state and a hydration readiness indicator. The tests require readiness and record only non-sensitive error classes and DOM state on failure. WebKit target-size remediation is not yet verified.
+
 Remaining: execute against the integrated candidate (including contrast PR #175), remediate remaining findings, verify screen readers, keyboard order/obstruction, 200%/400% zoom, dynamic states and real-device behavior. Field CWV and legal/commercial release gates are separate. Do not report this audit as successful before collecting actual run evidence.
