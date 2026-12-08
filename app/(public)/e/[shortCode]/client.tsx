@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useParams, useSearchParams } from "next/navigation";
 // Image optimization is intentionally not used here to preserve markup control
 // and avoid layout shifts; using native <img> is acceptable for public QR view.
 import Link from "next/link";
 import { 
   Heart, Phone, AlertTriangle, Droplets, Pill, 
-  Activity, User, MessageCircle, Loader2, Calendar,
+  Activity, User, MessageCircle, Calendar,
   ShieldCheck, Share2, Clock, Crown, ArrowLeft, Lightbulb, MousePointerClick,
   Brain, Footprints, Baby, Eye, Tag,
   Cat, BriefcaseBusiness, HeartHandshake, KeyRound, MapPin, RotateCcw
@@ -15,61 +14,7 @@ import {
 import { IndustrialProfileView } from "./_components/IndustrialProfileView";
 import { ManualWhatsAppLink } from "./_components/ManualWhatsAppLink";
 
-interface EmergencyProfile {
-  firstName: string;
-  lastName: string;
-  displayName: string;
-  sex: string;
-  age: number | null;
-  profileType?: string;
-  bloodType: string;
-  allergies: string;
-  chronicConditions: string;
-  medications: string;
-  photoUrl: string | null;
-  isVerifiedAdmin?: boolean;
-  isMinor?: boolean;
-  vulnerabilityStatus?: {
-    hasCognitiveImpairment: boolean | null;
-    hasWanderingRisk: boolean | null;
-    isNonVerbal: boolean | null;
-    communicationAssistance: string | null;
-  } | null;
-  safeReturn?: {
-    instructions: string | null;
-    locationName?: string | null;
-    address?: string | null;
-    lat?: number | null;
-    lng?: number | null;
-    contactName?: string | null;
-    contactPhone?: string | null;
-  } | null;
-  emergencyContacts: {
-    fullName: string;
-    relationship: string;
-    phone: string;
-  }[];
-  organization?: {
-    name: string;
-    location: string | null;
-    department: string | null;
-  } | null;
-  publicMedicalExtras?: {
-    insuranceProvider: string | null;
-    preferredHospital: string | null;
-    primaryDoctorName: string | null;
-    primaryDoctorPhone: string | null;
-    emergencyInstructions: string | null;
-  };
-  contextModules?: {
-    minor?: Record<string, unknown> | null;
-    elder?: Record<string, unknown> | null;
-    specialNeeds?: Record<string, unknown> | null;
-    pet?: Record<string, unknown> | null;
-    safeReturnItem?: Record<string, unknown> | null;
-    work?: Record<string, unknown> | null;
-  } | null;
-}
+import type { EmergencyProfile } from "@/lib/public-access/emergency-profile-types";
 
 // ChipMetadata not currently used in this view — remove to satisfy lint
 
@@ -1090,39 +1035,33 @@ function PetRecoveryPage({
   );
 }
 
-export default function EmergencyPage() {
-  const params = useParams();
-  const searchParams = useSearchParams();
-  const shortCode = params.shortCode as string;
-  const source = searchParams.get("source") || "qr";
-  const normalizedSource = source === "nfc" ? "nfc" : "qr";
-  const [profile, setProfile] = useState<EmergencyProfile | null>(null);
-  const [isUnactivated, setIsUnactivated] = useState(false);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<'unknown' | 'paramedic' | 'citizen' | 'special'>('unknown');
+export default function EmergencyPage({
+  shortCode, normalizedSource, profile, isUnactivated, unavailable,
+  initialView, isCanonicalDemo, scanTime,
+}: {
+  shortCode: string;
+  normalizedSource: "qr" | "nfc";
+  profile: EmergencyProfile | null;
+  isUnactivated: boolean;
+  unavailable: boolean;
+  initialView: "unknown" | "citizen" | "paramedic";
+  isCanonicalDemo: boolean;
+  scanTime: string;
+}) {
+  const [view, setView] = useState<'unknown' | 'paramedic' | 'citizen' | 'special'>(initialView);
   const [scanLocation, setScanLocation] = useState("");
   const scanEffectKeyRef = useRef<string | null>(null);
-  const [scanTime] = useState(new Date().toLocaleString("es-PA", { 
-    timeZone: "America/Panama",
-    hour: '2-digit', 
-    minute: '2-digit',
-    day: '2-digit',
-    month: 'short'
-  }));
-  const isCanonicalDemo = shortCode === "DEMO-ADMIN-VIP" && searchParams.get("demo") === "true";
 
   useEffect(() => {
     const effectKey = `${shortCode}:${normalizedSource}`;
     if (scanEffectKeyRef.current === effectKey) return;
     scanEffectKeyRef.current = effectKey;
 
-    async function load() {
-      try {
+    function registerTelemetry() {
         const scanBody: Record<string, unknown> = { sourceType: normalizedSource };
         const registerScan = async (payload: Record<string, unknown>) => {
           try {
-            await fetch(`/api/public/${shortCode}/scan`, {
+            await fetch(`/api/public/${encodeURIComponent(shortCode)}/scan`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(payload),
@@ -1153,35 +1092,20 @@ export default function EmergencyPage() {
           void registerScan(scanBody);
         }
 
-        const res = await fetch(`/api/public/${shortCode}?t=${Date.now()}`);
-        const data = await res.json();
-
-        if (data.status === "unactivated" || data.status === "inactive") {
-          setIsUnactivated(true);
-        } else if (!res.ok) {
-          setError(data.error || "Perfil no disponible");
-        } else {
-          setProfile(data.profile);
-        }
-      } catch {
-        setError("Error al cargar el perfil de emergencia");
-      } finally {
-        setLoading(false);
-      }
     }
-
-    load();
+    registerTelemetry();
   }, [shortCode, normalizedSource]);
 
-  if (loading) {
+  if (unavailable) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-white font-sans">
-        <Activity className="h-16 w-16 animate-pulse text-red-600 mb-6" />
-        <div className="flex flex-col items-center gap-2">
-          <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
-          <p className="text-sm font-black uppercase tracking-widest text-gray-500">Accediendo a Protocolo...</p>
-        </div>
-      </div>
+      <main className="min-h-screen flex items-center justify-center bg-gray-50 p-4 text-slate-950">
+        <section className="w-full max-w-md rounded-3xl border bg-white p-6 text-center space-y-4">
+          <h1 className="text-2xl font-black">Perfil temporalmente no disponible</h1>
+          <p>No pudimos consultar el perfil en este momento. Intenta nuevamente. Si hay una emergencia, llama al 911.</p>
+          <a href={`/e/${encodeURIComponent(shortCode)}?source=${normalizedSource}`} className="block rounded-xl bg-slate-900 p-3 font-bold text-white">Reintentar</a>
+          <a href="tel:911" className="block rounded-xl bg-[#A11218] p-3 font-bold text-white">Llamar al 911</a>
+        </section>
+      </main>
     );
   }
 
@@ -1309,7 +1233,7 @@ export default function EmergencyPage() {
     );
   }
 
-  if (error || !profile) {
+  if (!profile) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4 font-sans">
         <div className="max-w-md w-full bg-white p-10 rounded-[3rem] shadow-2xl text-center border border-gray-100">
@@ -1371,16 +1295,18 @@ export default function EmergencyPage() {
               Elige primero el tipo de ayuda. Los contextos clínicos aparecen como badges informativos dentro del perfil.
             </p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
-            <button onClick={() => setView('citizen')} className="w-full bg-white text-[#DA1A21] py-7 rounded-[2.5rem] font-black text-xl sm:text-2xl shadow-2xl hover:scale-[1.02] active:scale-95 transition-all uppercase tracking-tighter italic flex items-center justify-center gap-3">
+          <form method="get" action={`/e/${encodeURIComponent(shortCode)}`} className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+            <input type="hidden" name="source" value={normalizedSource} />
+            {isCanonicalDemo && <input type="hidden" name="demo" value="true" />}
+            <button type="submit" name="view" value="citizen" onClick={(event) => { event.preventDefault(); setView('citizen'); }} className="w-full bg-white text-[#DA1A21] py-7 rounded-[2.5rem] font-black text-xl sm:text-2xl shadow-2xl hover:scale-[1.02] active:scale-95 transition-all uppercase tracking-tighter italic flex items-center justify-center gap-3">
               Soy ciudadano
               <span className="sr-only">Abre la vista simple para ayuda rápida</span>
             </button>
-            <button onClick={() => setView('paramedic')} className="group relative w-full bg-black/20 backdrop-blur-md border-2 border-white/20 text-white py-7 rounded-[2.5rem] font-black text-xl sm:text-2xl hover:bg-black/30 transition-all active:scale-95 uppercase tracking-widest flex items-center justify-center gap-3">
+            <button type="submit" name="view" value="paramedic" onClick={(event) => { event.preventDefault(); setView('paramedic'); }} className="group relative w-full bg-black/20 backdrop-blur-md border-2 border-white/20 text-white py-7 rounded-[2.5rem] font-black text-xl sm:text-2xl hover:bg-black/30 transition-all active:scale-95 uppercase tracking-widest flex items-center justify-center gap-3">
               Soy médico / paramédico
               <ShieldCheck className="h-6 w-6" />
             </button>
-          </div>
+          </form>
 
           <div className="space-y-3">
             <PublicContextBadges profile={profile} />

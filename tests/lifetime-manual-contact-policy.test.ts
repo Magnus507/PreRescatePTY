@@ -7,7 +7,7 @@ function source(path: string) {
 
 describe("lifetime service + lifetime rescue + manual-contact policy guardrails", () => {
   it("never gates the public rescue profile on service expiry or paid corporate status", () => {
-    const route = source("app/api/public/[shortCode]/route.ts");
+    const route = source("lib/public-access/load-public-emergency-profile.ts");
     const resolver = source("lib/public-access/resolve-public-profile-by-chip.ts");
 
     expect(route).not.toContain('serviceStatus === "expired"');

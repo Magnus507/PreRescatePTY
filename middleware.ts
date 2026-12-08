@@ -98,7 +98,15 @@ export default function middleware(req: NextRequest, event: NextFetchEvent) {
 
   // Fail closed: unknown/new routes remain request-scoped with nonce CSP until
   // they are explicitly reviewed and added to the static public allowlist.
-  return continueWithNonceCsp(req);
+  const response = continueWithNonceCsp(req);
+  if (pathname === "/e" || pathname.startsWith("/e/")) {
+    response.headers.set("Cache-Control", "private, no-store, max-age=0, must-revalidate");
+    response.headers.set("CDN-Cache-Control", "no-store");
+    response.headers.set("Vercel-CDN-Cache-Control", "no-store");
+    response.headers.set("X-Robots-Tag", "noindex, nofollow, noimageindex");
+    response.headers.set("Referrer-Policy", "no-referrer");
+  }
+  return response;
 }
 
 export const config = {

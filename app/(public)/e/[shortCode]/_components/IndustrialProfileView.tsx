@@ -24,7 +24,7 @@ interface IndustrialProfileMedicalExtras {
 
 interface IndustrialProfile {
   organization?: {
-    name: string;
+    name: string | null;
     location?: string | null;
     department?: string | null;
   } | null;
