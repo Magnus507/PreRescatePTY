@@ -46,9 +46,7 @@ export default function CookiesPage() {
         <section>
           <h2 className="text-xl font-black text-[#EFF4FF] mb-3">3. Analítica opcional</h2>
           <p>
-            Vercel Analytics y Vercel Speed Insights solo se cargan en el navegador
-            cuando aceptas la categoría opcional de análisis. Puedes rechazarlos sin
-            afectar las funciones esenciales del servicio.
+            La analítica opcional mediante Vercel Analytics y Vercel Speed Insights está desactivada en esta versión. Las funciones esenciales no dependen de ella.
           </p>
         </section>
 
@@ -64,18 +62,14 @@ export default function CookiesPage() {
         <section>
           <h2 className="text-xl font-black text-[#EFF4FF] mb-3">5. Tus opciones</h2>
           <p>
-            El banner permite aceptar la analítica opcional, mantener solo lo necesario
-            o abrir las preferencias. También puedes volver a abrir las preferencias
-            desde el pie de página.
+            El aviso permite confirmar el uso de almacenamiento necesario. Puedes volver a consultar las preferencias desde el pie de página. No se habilita analítica opcional desde este control.
           </p>
         </section>
 
         <section>
           <h2 className="text-xl font-black text-[#EFF4FF] mb-3">6. Retención de preferencias</h2>
           <p>
-            La selección de cookies se guarda localmente en tu navegador hasta que la
-            cambies, borres el almacenamiento local o cambie la versión de preferencias
-            que requiera una nueva decisión.
+            La confirmación se guarda localmente en tu navegador hasta que borres el almacenamiento local o cambie la versión de preferencias que requiera una nueva decisión.
           </p>
         </section>
 
