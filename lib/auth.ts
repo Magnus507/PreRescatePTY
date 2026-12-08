@@ -82,12 +82,27 @@ export async function authorizeCredentials(
         effectiveSessionVersion = await prisma.$transaction(async (tx) => {
           const consumed = await consumeMfaRecoveryCode(tx, user.id, mfaCode);
           if (!consumed) throw new Error("INVALID_MFA");
-          const updated = await tx.user.update({
-            where: { id: user.id },
+          // Do not issue a new session from a password/factor snapshot that
+          // was revoked or changed while recovery authentication was in flight.
+          const updated = await tx.user.updateMany({
+            where: {
+              id: user.id,
+              email: user.email,
+              passwordHash: user.passwordHash,
+              sessionVersion: user.sessionVersion,
+              mfaEnabled: true,
+              mfaSecret: user.mfaSecret,
+              accountId: user.accountId,
+              role: user.role,
+              isAdmin: user.isAdmin,
+              adminRole: user.adminRole,
+              status: "active",
+              deletedAt: null,
+            },
             data: { sessionVersion: { increment: 1 } },
-            select: { sessionVersion: true },
           });
-          return updated.sessionVersion;
+          if (updated.count !== 1) throw new Error("INVALID_MFA");
+          return user.sessionVersion + 1;
         });
       } else {
         const secret = decrypt(user.mfaSecret);
