@@ -20,7 +20,7 @@ async function setupStorageBuckets() {
 
   const buckets = [
     { name: "general", description: "Almacenamiento general", public: true },
-    { name: "profile-photos", description: "Fotos de perfil de usuarios", public: true },
+    { name: "profile-photos", description: "Fotos de perfil de usuarios", public: false },
     { name: "payment-proofs", description: "Comprobantes de pago", public: false },
   ];
 
@@ -89,7 +89,7 @@ async function setupStorageBuckets() {
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
   console.log("✅ Buckets configurados:");
   console.log("   • general");
-  console.log("   • profile-photos");
+  console.log("   • profile-photos (privado)");
   console.log("   • payment-proofs (privado)");
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
 }
