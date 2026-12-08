@@ -5,12 +5,26 @@ const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]
 const routes = ["/", "/comprar", "/como-funciona", "/para-quien-es", "/faq", "/contacto", "/proyecto"];
 
 async function open(page, path) {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.name));
+  page.on("crash", () => errors.push("PageCrash"));
   const response = await page.goto(path);
   expect(response?.ok(), path).toBe(true);
   expect(new URL(page.url()).origin).toBe("http://127.0.0.1:3000");
   expect(new URL(page.url()).pathname).toBe(path);
   await expect(page.locator("#main-content")).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  try {
+    await expect(page.locator("[data-cookie-notice-ready]")).toHaveAttribute("data-cookie-notice-ready", "true");
+  } catch (error) {
+    const state = await page.evaluate(() => ({
+      readyState: document.readyState,
+      notice: !!document.getElementById("public-cookie-notice"),
+      component: document.querySelector("[data-cookie-notice-ready]")?.getAttribute("data-cookie-notice-ready") ?? null,
+      scripts: document.scripts.length,
+    })).catch(() => null);
+    throw new Error("Cookie notice hydration failed: " + JSON.stringify({ state, errors }), { cause: error });
+  }
 }
 
 async function dismissConsent(page) {
@@ -64,6 +78,7 @@ test("WCAG cookie consent initial state", async ({ page }, info) => {
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("prerescue_cookie_preferences") || "null"));
   expect(saved).toMatchObject({ version: "1.1", necessary: true, analytics: false });
   await page.reload();
+  await expect(page.locator("[data-cookie-notice-ready]")).toHaveAttribute("data-cookie-notice-ready", "true");
   const preferences = page.getByRole("button", { name: "Preferencias de cookies", exact: true });
   await expect(preferences).toHaveAttribute("aria-expanded", "false");
   await preferences.click();
