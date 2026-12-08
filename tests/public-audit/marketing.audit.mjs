@@ -50,18 +50,46 @@ async function dismissConsent(page) {
   await expect(consent).toBeHidden();
 }
 
+// Wait for real layout and scrolling to settle after the consent interaction.
+// No CSS overrides, disabled animations, forced clicks or axe exclusions.
+async function stableLayout(page) {
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  let previous = "";
+  let stable = 0;
+  await expect.poll(async () => {
+    const signature = await page.evaluate(() => JSON.stringify({
+      scrollX, scrollY,
+      width: document.documentElement.scrollWidth,
+      height: document.documentElement.scrollHeight,
+      targets: Array.from(document.querySelectorAll("header[data-public-navigation] a, header[data-public-navigation] summary, footer a, footer button, #main-content details summary")).map(el => {
+        const r = el.getBoundingClientRect();
+        return [r.x, r.y, r.width, r.height].map(v => Math.round(v * 10) / 10);
+      }),
+    }));
+    stable = signature === previous ? stable + 1 : 0;
+    previous = signature;
+    return stable;
+  }, { timeout: 10000, intervals: [100, 100, 100, 100, 100], message: "Public control geometry must settle before scanning" }).toBeGreaterThanOrEqual(5);
+}
+
 async function audit(page, info, state) {
+  if (state === "page") {
+    // Return to the ordinary entry viewport after acknowledging the footer notice.
+    await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: "instant" }));
+  }
+  await stableLayout(page);
   const result = await new AxeBuilder({ page }).withTags(tags).analyze();
   const summary = rules => rules.map(rule => ({
     id: rule.id, impact: rule.impact, nodeCount: rule.nodes.length,
     targets: rule.nodes.map(node => node.target),
+    ...(rule.id === "target-size" ? { details: rule.nodes.map(node => ({ target: node.target, failure: node.failureSummary?.slice(0, 800) })) } : {}),
   }));
   const layout = await page.evaluate(() => ({
-    viewport: { width: innerWidth, height: innerHeight, documentWidth: document.documentElement.clientWidth },
-    targets: Array.from(document.querySelectorAll("header[data-public-navigation] a, header[data-public-navigation] summary, footer a, #main-content details summary")).filter(el => el.getClientRects().length > 0).map(el => {
+    viewport: { width: innerWidth, height: innerHeight, documentWidth: document.documentElement.clientWidth, scrollX, scrollY },
+    targets: Array.from(document.querySelectorAll("header[data-public-navigation] a, header[data-public-navigation] summary, footer a, footer button, #main-content details summary")).filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility === "visible"; }).map(el => {
       const rect = el.getBoundingClientRect();
       const style = getComputedStyle(el);
-      return { tag: el.tagName, width: Math.round(rect.width), height: Math.round(rect.height), display: style.display, minHeight: style.minHeight, minWidth: style.minWidth };
+      return { tag: el.tagName, href: el.getAttribute("href"), width: Math.round(rect.width * 100) / 100, height: Math.round(rect.height * 100) / 100, x: Math.round(rect.x), y: Math.round(rect.y), display: style.display, minHeight: style.minHeight, minWidth: style.minWidth };
     }),
   }));
   const evidence = {
@@ -75,7 +103,11 @@ async function audit(page, info, state) {
   };
   await info.attach("axe-summary.json", { body: JSON.stringify(evidence, null, 2), contentType: "application/json" });
   expect(result.passes.length, "axe must actually evaluate applicable rules").toBeGreaterThan(0);
-  expect(evidence.violations, JSON.stringify(evidence.violations)).toEqual([]);
+  // Independently verify the 24 CSS px minimum for these non-inline controls.
+  // Keep the complete axe scan authoritative, including spacing and other targets.
+  const undersized = layout.targets.filter(target => target.width < 24 || target.height < 24);
+  expect(undersized, JSON.stringify(undersized)).toEqual([]);
+  expect(evidence.violations, JSON.stringify({ violations: evidence.violations, layout })).toEqual([]);
 }
 
 for (const path of routes) {
