@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -137,7 +139,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const path = `${userId}/profile_${Date.now()}`;
+    const path = `${userId}/profile_${randomUUID()}`;
     const publicUrl = await optimizeAndUploadImage(
       buffer,
       "profile-photos",
@@ -145,17 +147,30 @@ export async function POST(req: NextRequest) {
       { width: 400, height: 400, quality: 80 }
     );
 
-    try {
-      if (targetProfileId) {
-        await prisma.profile.update({
-          where: { id: targetProfileId },
-          data: { photoUrl: publicUrl },
-        });
-      } else {
-        const created = await prisma.profile.upsert({
-          where: { userId },
-          update: { photoUrl: publicUrl },
-          create: {
+    // A unique object name plus compare-and-set prevents simultaneous uploads
+    // from replacing each other's reference or deleting the winning object.
+    const conflict = async () => {
+      await cleanupUploadedObjectOrRecordOrphan(publicUrl, {
+        actorUserId: userId,
+        accountId: user.accountId,
+      }).catch(() => null);
+      return NextResponse.json(
+        { error: "El perfil cambió durante la carga. Actualiza e inténtalo nuevamente." },
+        { status: 409 }
+      );
+    };
+
+    if (targetProfileId) {
+      const updated = await prisma.profile.updateMany({
+        where: { id: targetProfileId, accountId: user.accountId, photoUrl: previousPhotoUrl },
+        data: { photoUrl: publicUrl },
+      });
+      if (updated.count !== 1) return conflict();
+    } else {
+      try {
+        // Do not overwrite a profile created concurrently by another request.
+        const created = await prisma.profile.create({
+          data: {
             userId,
             accountId: user.accountId,
             photoUrl: publicUrl,
@@ -166,13 +181,14 @@ export async function POST(req: NextRequest) {
           select: { id: true },
         });
         targetProfileId = created.id;
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          return conflict();
+        }
+        // An indeterminate database failure may have committed. Do not delete
+        // an object that could now be referenced; reconcile it separately.
+        throw error;
       }
-    } catch (error) {
-      await cleanupUploadedObjectOrRecordOrphan(publicUrl, {
-        actorUserId: userId,
-        accountId: user.accountId,
-      }).catch(() => null);
-      throw error;
     }
 
     if (previousPhotoUrl && previousPhotoUrl !== publicUrl) {
