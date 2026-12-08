@@ -7,7 +7,9 @@ const KEY = "prerescue_cookie_preferences";
 const VERSION = "1.1";
 
 export default function PublicCookieNotice() {
-  const [open, setOpen] = useState(false);
+  // Render the necessary-only notice on the server too; never depend on storage to show it.
+  const [open, setOpen] = useState(true);
+  const [ready, setReady] = useState(false);
   const preferencesButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     try {
@@ -15,6 +17,8 @@ export default function PublicCookieNotice() {
       setOpen(!(saved?.version === VERSION && saved.necessary === true && saved.analytics === false));
     } catch {
       setOpen(true);
+    } finally {
+      setReady(true);
     }
   }, []);
 
@@ -29,9 +33,9 @@ export default function PublicCookieNotice() {
   }
 
   return (
-    <div className="mt-6 border-t border-white/10 pt-4">
+    <div data-cookie-notice-ready={ready ? "true" : "false"} className="mt-6 border-t border-white/10 pt-4">
       {open && (
-        <section id="public-cookie-notice" aria-label="Consentimiento de cookies" className="mb-3 rounded-xl border border-slate-500 bg-[#0c1630] p-4">
+        <section id="public-cookie-notice" role="region" aria-label="Consentimiento de cookies" className="mb-3 rounded-xl border border-slate-500 bg-[#0c1630] p-4">
           <h2 className="font-bold text-white">Cookies y privacidad</h2>
           <p className="mt-2 text-sm leading-6 text-slate-300">
             Usamos almacenamiento necesario para el funcionamiento y la seguridad. La analítica opcional está desactivada.
