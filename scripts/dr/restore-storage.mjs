@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { createClient } from '@supabase/supabase-js'
+import { ensureRestoreBucketPrivacy } from './restore-bucket-privacy.mjs'
 
 const targetUrl = process.env.DR_TARGET_SUPABASE_URL
 const targetKey = process.env.DR_TARGET_SUPABASE_SERVICE_ROLE_KEY
@@ -33,22 +34,7 @@ const currentByName = new Map((currentBuckets || []).map((bucket) => [bucket.nam
 
 for (const bucket of manifest.buckets) {
   const existing = currentByName.get(bucket.name)
-  if (!existing) {
-    const { error } = await supabase.storage.createBucket(bucket.name, {
-      public: bucket.public,
-      fileSizeLimit: bucket.fileSizeLimit,
-      allowedMimeTypes: bucket.allowedMimeTypes,
-    })
-    if (error) throw new Error(`Unable to create target bucket ${bucket.name}: ${error.message}`)
-  } else {
-    const { data: existingFiles, error } = await supabase.storage.from(bucket.name).list('', { limit: 1 })
-    if (error) throw new Error(`Unable to inspect target bucket ${bucket.name}: ${error.message}`)
-    if (existingFiles?.length && process.env.DR_ALLOW_TARGET_OBJECTS !== '1') {
-      throw new Error(
-        `Target bucket ${bucket.name} is not empty. Use an isolated empty target or set DR_ALLOW_TARGET_OBJECTS=1 explicitly.`,
-      )
-    }
-  }
+  await ensureRestoreBucketPrivacy(supabase.storage, bucket, existing, process.env.DR_ALLOW_TARGET_OBJECTS === '1')
 
   for (const object of bucket.objects) {
     const inputPath = path.resolve(objectsRoot, bucket.name, object.path)
@@ -91,4 +77,5 @@ console.log(JSON.stringify({
   restoredObjects: manifest.totalObjects,
   restoredBytes: manifest.totalBytes,
   checksumVerification: 'PASS',
+  bucketPrivacyVerification: 'PASS',
 }))
