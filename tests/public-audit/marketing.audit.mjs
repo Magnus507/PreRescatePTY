@@ -15,10 +15,9 @@ async function open(page, path) {
 
 async function dismissConsent(page) {
   const consent = page.getByRole("region", { name: /Consentimiento de cookies/i });
-  if (await consent.isVisible()) {
-    await consent.getByRole("button", { name: /Solo necesarias/i }).click();
-    await expect(consent).toBeHidden();
-  }
+  await expect(consent).toBeVisible();
+  await consent.getByRole("button", { name: /Solo necesarias/i }).click();
+  await expect(consent).toBeHidden();
 }
 
 async function audit(page, info, state) {
@@ -61,6 +60,15 @@ test("WCAG cookie consent initial state", async ({ page }, info) => {
   await open(page, "/");
   await expect(page.getByRole("region", { name: /Consentimiento de cookies/i })).toBeVisible();
   await audit(page, info, "consent-visible");
+  await dismissConsent(page);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("prerescue_cookie_preferences") || "null"));
+  expect(saved).toMatchObject({ version: "1.1", necessary: true, analytics: false });
+  await page.reload();
+  const preferences = page.getByRole("button", { name: "Preferencias de cookies", exact: true });
+  await expect(preferences).toHaveAttribute("aria-expanded", "false");
+  await preferences.click();
+  await expect(page.getByRole("region", { name: /Consentimiento de cookies/i })).toBeVisible();
+  await dismissConsent(page);
 });
 
 test("WCAG expanded FAQ", async ({ page }, info) => {
