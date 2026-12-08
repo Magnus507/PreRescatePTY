@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import { buildManualRescueWhatsAppUrl } from "@/lib/public-access/manual-whatsapp";
 
 // Build only the privacy-minimal manual message, before any HTML is emitted.
@@ -10,9 +10,11 @@ export function ManualWhatsAppLink({ phone, className, children }: {
 }) {
   const href = buildManualRescueWhatsAppUrl(phone);
   if (!href) return null;
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" data-manual-contact="whatsapp" className={className}>
-      {children}
-    </a>
-  );
+  return createElement("a", {
+    href,
+    target: "_blank",
+    rel: "noopener noreferrer",
+    "data-manual-contact": "whatsapp",
+    className,
+  }, children);
 }
