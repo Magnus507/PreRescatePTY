@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { generateOrderNumber } from "@/lib/order-number";
 import { enqueueCommerceOrderSyncOutbox } from "@/lib/operations/commerce-order-sync-outbox";
-import { assertCorporateProofUnused, CorporateProofAlreadyUsedError, verifyCorporateProof } from "@/lib/corporate-payment-proof";
+import { assertCorporateProofUnused, CorporateProofAlreadyUsedError, verifyCorporateProof, lockCorporateOrderCreation, CorporateOrderConflictError } from "@/lib/corporate-payment-proof";
 import { rateLimit } from "@/lib/rateLimit";
 import { requireActiveAccountSession } from "@/lib/rbac";
 import { addMoney, multiplyMoney, parseMoney, serializeMoney } from "@/lib/money";
@@ -154,6 +154,9 @@ export async function POST(req: NextRequest) {
 
   try {
   const order = await prisma.$transaction(async (tx) => {
+    await lockCorporateOrderCreation(tx, organization.id);
+    const activeOrganization = await tx.organization.findFirst({ where: { id: organization.id, accountId, status: "active" }, select: { id: true } });
+    if (!activeOrganization) throw new CorporateOrderConflictError();
     await assertCorporateProofUnused(tx, normalizedProofUrl);
     const createdOrder = await tx.order.create({
       data: {
@@ -185,13 +188,14 @@ export async function POST(req: NextRequest) {
     });
 
     // Link requests to order and update status
-    await tx.corporateProductRequest.updateMany({
-      where: { id: { in: requestIds } },
+    const linked = await tx.corporateProductRequest.updateMany({
+      where: { id: { in: requestIds }, organizationId: organization.id, status: "approved_pending_payment", orderId: null },
       data: {
         orderId: createdOrder.id,
         status: "payment_under_review",
       },
     });
+    if (linked.count !== requestIds.length) throw new CorporateOrderConflictError();
 
     // Audit log
     await tx.auditLog.create({
@@ -266,6 +270,7 @@ export async function POST(req: NextRequest) {
     { status: 201 }
   );
   } catch (error) {
+    if (error instanceof CorporateOrderConflictError) return NextResponse.json({ error: "Las solicitudes cambiaron o ya están vinculadas. Actualiza el panel." }, { status: 409 });
     if (error instanceof CorporateProofAlreadyUsedError) return NextResponse.json({ error: "El comprobante ya se utilizó o la carga expiró. Vuelve a subirlo." }, { status: 409 });
     throw error;
   }

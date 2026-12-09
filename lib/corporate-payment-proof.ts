@@ -88,6 +88,14 @@ export async function verifyCorporateProof(value: unknown, userId: string, organ
   }
 }
 
+export class CorporateOrderConflictError extends Error {
+  constructor() { super("corporate_order_conflict"); }
+}
+
+export async function lockCorporateOrderCreation(tx: Prisma.TransactionClient, organizationId: string) {
+  await tx.$queryRaw`SELECT 1::integer AS locked FROM pg_advisory_xact_lock(hashtextextended(${"corporate-order:" + organizationId}, 0))`;
+}
+
 export class CorporateProofAlreadyUsedError extends Error {
   constructor() { super("corporate_proof_already_used"); }
 }
