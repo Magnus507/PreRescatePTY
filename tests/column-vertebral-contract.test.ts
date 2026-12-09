@@ -10,7 +10,9 @@ describe("column vertebral release contracts", () => {
     const route = source("app/api/public/[shortCode]/route.ts");
     const client = source("app/(public)/e/[shortCode]/client.tsx");
 
-    expect(route).not.toContain("internalLabel: resolution.chip.internalLabel");
+    const loader = source("lib/public-access/load-public-emergency-profile.ts");
+    expect(loader).not.toContain("internalLabel: resolution.chip.internalLabel");
+    expect(route).toContain("loadPublicEmergencyProfile");
     expect(route).toContain('"Cache-Control", "no-store, max-age=0"');
     expect(client).not.toContain("Identificador de producción");
     expect(client).not.toContain("setProductionLabel");

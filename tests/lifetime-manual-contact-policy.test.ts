@@ -7,7 +7,7 @@ function source(path: string) {
 
 describe("lifetime service + lifetime rescue + manual-contact policy guardrails", () => {
   it("never gates the public rescue profile on service expiry or paid corporate status", () => {
-    const route = source("app/api/public/[shortCode]/route.ts");
+    const route = source("lib/public-access/load-public-emergency-profile.ts");
     const resolver = source("lib/public-access/resolve-public-profile-by-chip.ts");
 
     expect(route).not.toContain('serviceStatus === "expired"');
@@ -104,6 +104,19 @@ describe("lifetime service + lifetime rescue + manual-contact policy guardrails"
     expect(hardener).toContain('dataset.manualContact = "whatsapp"');
     expect(hardener).toContain("attributes: true");
     expect(hardener).toContain('attributeFilter: ["href"]');
+  });
+
+  it("does not emit retired notification controls or location-rich WhatsApp links in public views", () => {
+    const page = source("app/(public)/e/[shortCode]/page.tsx");
+    const client = source("app/(public)/e/[shortCode]/client.tsx");
+    const industrial = source("app/(public)/e/[shortCode]/_components/IndustrialProfileView.tsx");
+    for (const view of [client, industrial]) {
+      expect(view).toContain("ManualWhatsAppLink");
+      expect(view).not.toContain("wa.me/");
+      expect(view).not.toContain("ManualAlertButton");
+      expect(view).not.toContain("/notify");
+    }
+    expect(page).not.toContain("button:has(.lucide-bell-ring)");
   });
 
   it("removes obsolete automatic-alert and renewal UI from settings", () => {
