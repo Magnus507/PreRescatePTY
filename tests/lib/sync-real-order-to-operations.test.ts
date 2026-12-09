@@ -21,7 +21,7 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-import { syncRealOrderToOperations } from "@/lib/operations/sync-real-order-to-operations";
+import { getOperationCustomerReference, syncRealOrderToOperations } from "@/lib/operations/sync-real-order-to-operations";
 
 describe("syncRealOrderToOperations", () => {
   beforeEach(() => {
@@ -83,6 +83,30 @@ describe("syncRealOrderToOperations", () => {
       },
     ]);
   });
+  it.each([
+    "/api/image-proxy?bucket=payment-proofs&path=payments%2Fu%2Fo%2Freceipt.png",
+    "https://storage.test/storage/v1/object/public/payment-proofs/payments/u/o/receipt.png",
+    "%2Fapi%2Fimage-proxy%3Fbucket%3Dpayment%252Dproofs%26path%3Dpayments%252Fu",
+  ])("excludes payment evidence from operational references and notes", async receipt => {
+    await syncRealOrderToOperations({ operationCommercialOrder: { findFirst: mocks.findFirstMock, create: mocks.createMock } } as never, {
+      sourceType: "checkout", sourceId: "order-1", sourceCode: "ORD-1", orderType: "customer",
+      customerReference: receipt, paymentReference: receipt,
+      notes: "Keep warehouse note\npaymentReference:" + receipt, items: [],
+    });
+    const data = mocks.createMock.mock.calls[0][0].data;
+    expect(data.customerReference).toBeNull();
+    expect(data.notes).toBe("Keep warehouse note");
+    expect(getOperationCustomerReference({ sourceId: "order-1", sourceCode: "ORD-1", paymentReference: receipt })).toBe("ORD-1");
+  });
+
+  it("preserves ordinary non-evidence references", async () => {
+    await syncRealOrderToOperations({ operationCommercialOrder: { findFirst: mocks.findFirstMock, create: mocks.createMock } } as never, {
+      sourceType: "checkout", sourceId: "order-1", orderType: "customer",
+      customerReference: "REF-123", paymentReference: "PAY-456", notes: "Keep warehouse note", items: [],
+    });
+    expect(mocks.createMock.mock.calls[0][0].data).toMatchObject({ customerReference: "REF-123", notes: "Keep warehouse note\npaymentReference:PAY-456" });
+  });
+
   it("NEW-13: replay preserves operational status and item identities", async () => {
     mocks.findFirstMock.mockResolvedValue({ id: "co-1" });
     await syncRealOrderToOperations({ operationCommercialOrder: { findFirst: mocks.findFirstMock, update: mocks.updateMock } } as never,

@@ -64,7 +64,6 @@ type StoredCommerceOrderSnapshot = {
   providerReference: string | null;
   paymentStatus: string | null;
   manualPaymentReference: string | null;
-  paymentProofUrl: string | null;
   currency: string | null;
   amount: Prisma.Decimal | Prisma.DecimalJsLike | number | string;
   organizationId: string | null;
@@ -187,7 +186,7 @@ function buildSyncInputFromStoredOrder(
     contactPhone: order.customerPhone,
     customerReference: order.providerReference,
     paymentStatus: order.paymentStatus,
-    paymentReference: order.manualPaymentReference || order.paymentProofUrl || null,
+    paymentReference: order.manualPaymentReference || null,
     currency: order.currency,
     notes: `orderId:${order.id}`,
     organizationId: order.organizationId,
@@ -240,7 +239,6 @@ export async function enqueueStoredCommerceOrderSyncOutbox(
       providerReference: true,
       paymentStatus: true,
       manualPaymentReference: true,
-      paymentProofUrl: true,
       currency: true,
       amount: true,
       organizationId: true,
@@ -392,7 +390,6 @@ export async function processCommerceOrderSyncOutboxBatch(
             providerReference: true,
             paymentStatus: true,
             manualPaymentReference: true,
-            paymentProofUrl: true,
             currency: true,
             amount: true,
             organizationId: true,
@@ -452,7 +449,6 @@ export async function processCommerceOrderSyncOutboxBatch(
       }
       processed += 1;
     } catch (error) {
-      const message = sanitizeErrorMessage(error);
       const retryable = !isPermanentCommerceSyncError(error);
       const attempts = event.attempts + 1;
       const exhausted = attempts >= COMMERCE_ORDER_SYNC_MAX_ATTEMPTS;
@@ -477,7 +473,7 @@ export async function processCommerceOrderSyncOutboxBatch(
             : retryable
               ? "RETRYABLE_SYNC_ERROR"
               : "PERMANENT_SYNC_ERROR",
-          lastErrorMessage: message,
+          lastErrorMessage: exhausted ? "Maximum attempts reached; review required" : retryable ? "Temporary synchronization failure" : "Permanent synchronization failure; review required",
           payloadVersion: COMMERCE_ORDER_SYNC_PAYLOAD_VERSION,
           payloadJson: JSON.stringify(buildMinimalPayload(event.sourceType, event.sourceId)),
         },
