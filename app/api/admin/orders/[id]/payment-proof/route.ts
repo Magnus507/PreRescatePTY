@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole, ORDER_REVIEW_ROLES } from "@/lib/rbac";
 import { getAuditRequestId, writeAuditLog } from "@/lib/audit";
+import { canSubmitManualProof } from "@/lib/order-status";
 
 export async function DELETE(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await requireRole(ORDER_REVIEW_ROLES);
@@ -11,10 +12,19 @@ export async function DELETE(req: NextRequest, context: { params: Promise<{ id: 
   try {
     const updated = await prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({ where: { id } });
-      if (!order) throw Object.assign(new Error("ORDER_NOT_FOUND"), { code: "P2025" });
+      if (!order) throw new Error("ORDER_NOT_FOUND");
+      if (!canSubmitManualProof(order) || !["pending", "processing"].includes(order.orderStatus) || order.adminReviewStatus !== "pending") {
+        throw new Error("ORDER_PROOF_STATE_CONFLICT");
+      }
 
       const changed = await tx.order.update({
-        where: { id },
+        // Match the exact state observed, including version timestamp, so a
+        // concurrent approval, rejection or receipt replacement cannot be undone.
+        where: {
+          id, provider: "manual", paymentStatus: order.paymentStatus,
+          orderStatus: order.orderStatus, adminReviewStatus: order.adminReviewStatus,
+          updatedAt: order.updatedAt,
+        },
         data: {
           paymentProofUrl: null,
           manualPaymentReference: null,
@@ -52,10 +62,13 @@ export async function DELETE(req: NextRequest, context: { params: Promise<{ id: 
     });
     return NextResponse.json({ order: updated });
   } catch (error) {
-    if ((error as { code?: string }).code === "P2025") {
+    if (error instanceof Error && error.message === "ORDER_NOT_FOUND") {
       return NextResponse.json({ error: "Orden no encontrada" }, { status: 404 });
     }
-    console.error("[admin/orders/:id/payment-proof] Delete failed", error);
+    if ((error instanceof Error && error.message === "ORDER_PROOF_STATE_CONFLICT") || (error as { code?: string }).code === "P2025") {
+      return NextResponse.json({ error: "No se puede retirar el comprobante de un pedido finalizado o modificado. Actualiza el panel." }, { status: 409 });
+    }
+    console.error("[admin/orders/:id/payment-proof] Delete failed");
     return NextResponse.json({ error: "No se pudo retirar el comprobante." }, { status: 500 });
   }
 }
