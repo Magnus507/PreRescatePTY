@@ -43,6 +43,21 @@ async function assertOrder(url: string, quantity: number) {
   expect(order.corporateEmployeeItems[0].quantity).toBe(quantity);
   const outbox = await db.commerceOrderSyncOutbox.findFirstOrThrow({ where: { sourceId: order.id, sourceType: "organization_order" } });
   expect(JSON.parse(outbox.payloadJson)).toEqual({ version: 2, sourceType: "organization_order", sourceId: order.id });
+  // Use the same authoritative loader as the queue worker. Exercise the real
+  // projection writer on this suite's own order, without leasing unrelated rows.
+  const { loadStoredCommerceOrderSyncInput } = await import("@/lib/operations/commerce-order-sync-outbox");
+  const { syncRealOrderToOperations } = await import("@/lib/operations/sync-real-order-to-operations");
+  const input = await loadStoredCommerceOrderSyncInput(db, order.id, "organization_order");
+  expect(input.items).toHaveLength(1);
+  expect(input.items[0]).toMatchObject({ productId, quantity, operationalFinishedGoodId: finishedGoodId });
+  expect(JSON.stringify(input)).not.toContain("payment-proofs");
+  await db.$transaction(tx => syncRealOrderToOperations(tx, input));
+  const projected = await db.operationCommercialOrder.findFirstOrThrow({ where: { sourceType: "organization_order", sourceId: order.id }, include: { items: true } });
+  expect(projected.items).toHaveLength(1);
+  expect(projected.items[0]).toMatchObject({ finishedGoodId, quantity });
+  expect(projected.items[0].totalPrice.toFixed(2)).toBe((25 * quantity).toFixed(2));
+  expect(projected.totalAmount.toFixed(2)).toBe((25 * quantity).toFixed(2));
+  expect(JSON.stringify(projected)).not.toContain("payment-proofs");
   return order;
 }
 describe("corporate order routes with PostgreSQL and simulated private Storage", () => {
@@ -78,6 +93,7 @@ describe("corporate order routes with PostgreSQL and simulated private Storage",
         const orders = await tx.order.findMany({ where: { organizationId: ids.org }, select: { id: true } });
         const orderIds = orders.map(order => order.id);
         await tx.commerceOrderSyncOutbox.deleteMany({ where: { sourceType: "organization_order", sourceId: { in: orderIds } } });
+        await tx.operationCommercialOrder.deleteMany({ where: { sourceType: "organization_order", sourceId: { in: orderIds } } });
         await tx.storageCleanupOutbox.deleteMany({ where: { bucket: "payment-proofs", path: { startsWith: `payments/${ids.user}/corporate-draft/${ids.org}/` } } });
         await tx.auditLog.deleteMany({ where: { actorUserId: ids.user, entityType: "Order", entityId: { in: orderIds } } });
         await tx.corporateProductRequest.deleteMany({ where: { organizationId: ids.org } });

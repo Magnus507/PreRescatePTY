@@ -64,12 +64,49 @@ type StoredCommerceOrderSnapshot = {
   providerReference: string | null;
   paymentStatus: string | null;
   manualPaymentReference: string | null;
-  paymentProofUrl: string | null;
   currency: string | null;
   amount: Prisma.Decimal | Prisma.DecimalJsLike | number | string;
   organizationId: string | null;
   items: StoredOrderItemSnapshot[];
+  corporateEmployeeItems?: Array<{
+    productId: string;
+    quantity: number;
+    unitPrice: Prisma.Decimal | Prisma.DecimalJsLike | number | string;
+    product: {
+      name: string;
+      productType: string;
+      operationalMapping: {
+        id: string;
+        productCode: string | null;
+        finishedGoodId: string | null;
+        finishedGood: { name: string; code: string; status: string } | null;
+      } | null;
+    };
+  }>;
 };
+
+const storedOrderSelect = {
+  id: true, orderNumber: true, orderType: true, customerName: true,
+  customerEmail: true, customerPhone: true, customerDocument: true,
+  providerReference: true, paymentStatus: true, manualPaymentReference: true,
+  currency: true, amount: true, organizationId: true,
+  items: { select: {
+    productId: true, productType: true, productName: true, productCode: true,
+    quantity: true, unitPrice: true, operationalMappingId: true,
+    operationalMappingStatus: true, operationalFinishedGoodId: true,
+    operationalProductCode: true, operationalProductName: true,
+  } },
+  corporateEmployeeItems: { select: {
+    productId: true, quantity: true, unitPrice: true,
+    product: { select: {
+      name: true, productType: true,
+      operationalMapping: { select: {
+        id: true, productCode: true, finishedGoodId: true,
+        finishedGood: { select: { name: true, code: true, status: true } },
+      } },
+    } },
+  } },
+} satisfies Prisma.OrderSelect;
 
 export type CommerceOrderSyncBatchSummary = {
   claimed: number;
@@ -156,7 +193,27 @@ function buildSyncInputFromStoredOrder(
   sourceType: SyncRealOrderToOperationsInput["sourceType"],
   order: StoredCommerceOrderSnapshot
 ): SyncRealOrderToOperationsInput {
-  const items = order.items.map((item) => {
+  const isCorporate = order.orderType === "corporate_employee_purchase";
+  const sourceItems: StoredOrderItemSnapshot[] = isCorporate
+    ? (order.corporateEmployeeItems ?? []).map(item => {
+        const mapping = item.product.operationalMapping;
+        if (!mapping?.finishedGoodId || !mapping.productCode || !mapping.finishedGood ||
+            mapping.finishedGood.status !== "active" || mapping.productCode !== mapping.finishedGood.code) {
+          throw new Error("CORPORATE_ORDER_ITEM_UNMAPPED");
+        }
+        return {
+          productId: item.productId, productType: item.product.productType,
+          productName: item.product.name, productCode: mapping.productCode,
+          quantity: item.quantity, unitPrice: item.unitPrice,
+          operationalMappingId: mapping.id, operationalMappingStatus: "mapped",
+          operationalFinishedGoodId: mapping.finishedGoodId,
+          operationalProductCode: mapping.productCode,
+          operationalProductName: mapping.finishedGood.name,
+        };
+      })
+    : order.items;
+  if (isCorporate && sourceItems.length === 0) throw new Error("CORPORATE_ORDER_ITEMS_MISSING");
+  const items = sourceItems.map((item) => {
     const mapped = isMappedSnapshot(item);
     if (!mapped && sourceType === "checkout") {
       throw new Error("ORDER_ITEM_UNMAPPED");
@@ -187,13 +244,23 @@ function buildSyncInputFromStoredOrder(
     contactPhone: order.customerPhone,
     customerReference: order.providerReference,
     paymentStatus: order.paymentStatus,
-    paymentReference: order.manualPaymentReference || order.paymentProofUrl || null,
+    paymentReference: order.manualPaymentReference || null,
     currency: order.currency,
     notes: `orderId:${order.id}`,
     organizationId: order.organizationId,
     totalAmount: parseMoney(order.amount),
     items,
   };
+}
+
+export async function loadStoredCommerceOrderSyncInput(
+  db: Pick<Prisma.TransactionClient, "order">,
+  orderId: string,
+  sourceType: SyncRealOrderToOperationsInput["sourceType"],
+) {
+  const order = await db.order.findUnique({ where: { id: orderId }, select: storedOrderSelect });
+  if (!order) throw new Error("ORDER_NOT_FOUND");
+  return buildSyncInputFromStoredOrder(sourceType, order);
 }
 
 export async function enqueueCommerceOrderSyncOutbox(
@@ -227,45 +294,10 @@ export async function enqueueStoredCommerceOrderSyncOutbox(
     deduplicationSuffix: string;
   }
 ) {
-  const order = (await db.order.findUnique({
-    where: { id: options.orderId },
-    select: {
-      id: true,
-      orderNumber: true,
-      orderType: true,
-      customerName: true,
-      customerEmail: true,
-      customerPhone: true,
-      customerDocument: true,
-      providerReference: true,
-      paymentStatus: true,
-      manualPaymentReference: true,
-      paymentProofUrl: true,
-      currency: true,
-      amount: true,
-      organizationId: true,
-      items: {
-        select: {
-          productId: true,
-          productType: true,
-          productName: true,
-          productCode: true,
-          quantity: true,
-          unitPrice: true,
-          operationalMappingId: true,
-          operationalMappingStatus: true,
-          operationalFinishedGoodId: true,
-          operationalProductCode: true,
-          operationalProductName: true,
-        },
-      },
-    },
-  })) as StoredCommerceOrderSnapshot | null;
-
-  if (!order) throw new Error("ORDER_NOT_FOUND");
+  const syncInput = await loadStoredCommerceOrderSyncInput(db, options.orderId, options.sourceType);
   return enqueueCommerceOrderSyncOutbox(
     db,
-    buildSyncInputFromStoredOrder(options.sourceType, order),
+    syncInput,
     { deduplicationSuffix: options.deduplicationSuffix }
   );
 }
@@ -379,46 +411,7 @@ export async function processCommerceOrderSyncOutboxBatch(
   for (const event of claimed) {
     try {
       const result = await db.$transaction(async (tx: Prisma.TransactionClient) => {
-        const order = (await tx.order.findUnique({
-          where: { id: event.sourceId },
-          select: {
-            id: true,
-            orderNumber: true,
-            orderType: true,
-            customerName: true,
-            customerEmail: true,
-            customerPhone: true,
-            customerDocument: true,
-            providerReference: true,
-            paymentStatus: true,
-            manualPaymentReference: true,
-            paymentProofUrl: true,
-            currency: true,
-            amount: true,
-            organizationId: true,
-            items: {
-              select: {
-                productId: true,
-                productType: true,
-                productName: true,
-                productCode: true,
-                quantity: true,
-                unitPrice: true,
-                operationalMappingId: true,
-                operationalMappingStatus: true,
-                operationalFinishedGoodId: true,
-                operationalProductCode: true,
-                operationalProductName: true,
-              },
-            },
-          },
-        })) as StoredCommerceOrderSnapshot | null;
-
-        if (!order) {
-          throw new Error("ORDER_NOT_FOUND");
-        }
-
-        const syncInput = buildSyncInputFromStoredOrder(event.sourceType as SyncRealOrderToOperationsInput["sourceType"], order);
+        const syncInput = await loadStoredCommerceOrderSyncInput(tx, event.sourceId, event.sourceType as SyncRealOrderToOperationsInput["sourceType"]);
         const syncResult = await syncRealOrderToOperations(tx, syncInput);
         const finalized = await tx.commerceOrderSyncOutbox.updateMany({
           where: {

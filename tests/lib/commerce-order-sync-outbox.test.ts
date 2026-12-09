@@ -10,6 +10,7 @@ vi.mock("@/lib/operations/sync-real-order-to-operations", () => ({
 
 import {
   enqueueCommerceOrderSyncOutbox,
+  loadStoredCommerceOrderSyncInput,
   enqueueStoredCommerceOrderSyncOutbox,
   processCommerceOrderSyncOutboxBatch,
   recoverStaleCommerceOrderSyncLeases,
@@ -249,6 +250,35 @@ describe("commerce-order-sync-outbox", () => {
         }),
       })
     );
+  });
+
+  it("rehydrates corporate employee items without reading receipt URLs", async () => {
+    mockPrisma.order.findUnique.mockResolvedValue({
+      id: "corp-order", orderNumber: "CORP-001", orderType: "corporate_employee_purchase",
+      amount: 50, currency: "USD", organizationId: "org-1", paymentStatus: "under_review",
+      manualPaymentReference: null, paymentProofUrl: "/api/image-proxy?bucket=payment-proofs&path=private",
+      items: [],
+      corporateEmployeeItems: [{
+        productId: "product-1", quantity: 2, unitPrice: 25,
+        product: { name: "Sticker", productType: "chip", operationalMapping: {
+          id: "map-1", productCode: "FG-1", finishedGoodId: "fg-1",
+          finishedGood: { code: "FG-1", name: "Sticker FG", status: "active" },
+        } },
+      }],
+    } as never);
+    const input = await loadStoredCommerceOrderSyncInput(mockPrisma as never, "corp-order", "organization_order");
+    expect(input.items).toHaveLength(1);
+    expect(input.items[0]).toMatchObject({ quantity: 2, productId: "product-1", operationalFinishedGoodId: "fg-1", operationalProductCode: "FG-1" });
+    expect(input.paymentReference).toBeNull();
+    expect(JSON.stringify(input)).not.toContain("payment-proofs");
+    expect(mockPrisma.order.findUnique.mock.calls[0][0].select).not.toHaveProperty("paymentProofUrl");
+  });
+
+  it.each([[], [{ productId: "product-1", quantity: 1, unitPrice: 25, product: { name: "Sticker", productType: "chip", operationalMapping: null } }]])("fails closed for empty or unmapped corporate orders", async corporateEmployeeItems => {
+    mockPrisma.order.findUnique.mockResolvedValue({
+      id: "corp-order", orderType: "corporate_employee_purchase", items: [], corporateEmployeeItems,
+    } as never);
+    await expect(loadStoredCommerceOrderSyncInput(mockPrisma as never, "corp-order", "organization_order")).rejects.toThrow(/CORPORATE_ORDER_ITEM/);
   });
 
   it("marks a temporary failure as retrying with backoff", async () => {
