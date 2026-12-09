@@ -18,6 +18,7 @@ let fromRequests: typeof import("@/app/api/organizations/corporate-orders/from-r
 let sign: typeof import("@/app/api/organizations/corporate-orders/proof-upload-url/route").POST;
 let proofUrl: typeof import("@/lib/corporate-payment-proof").corporateProofUrl;
 let productId: string;
+let finishedGoodId: string;
 
 function req(body: unknown) {
   return new NextRequest("http://localhost/api/organizations/corporate-orders", {
@@ -58,6 +59,7 @@ describe("corporate order routes with PostgreSQL and simulated private Storage",
     await db.account.update({ where: { id: ids.account }, data: { ownerUserId: ids.user } });
     await db.organization.create({ data: { id: ids.org, accountId: ids.account, legalName: "Synthetic organization", status: "active" } });
     const fg = await db.operationFinishedGood.create({ data: { code: "CORP-" + run, name: "Synthetic finished good", productType: "chip" } });
+    finishedGoodId = fg.id;
     const product = await db.product.create({ data: { name: "Synthetic corporate product", price: "25.00", isActive: true, productType: "chip", operationalMapping: { create: {
       finishedGoodId: fg.id, productCode: fg.code, deviceType: "chip", storeSection: "corporate", purchaseFlow: "corporate", activationFlow: "corporate",
     } } } });
@@ -68,8 +70,33 @@ describe("corporate order routes with PostgreSQL and simulated private Storage",
     ({ corporateProofUrl: proofUrl } = await import("@/lib/corporate-payment-proof"));
   });
   afterAll(async () => {
-    vi.unstubAllEnvs();
-    await db.$disconnect();
+    try {
+      // This suite shares the disposable CI database with the other integration
+      // suites. Remove only our run-specific fixtures, including pending outbox
+      // rows, so unrelated worker tests do not pick them up.
+      const removedOrderIds = await db.$transaction(async tx => {
+        const orders = await tx.order.findMany({ where: { organizationId: ids.org }, select: { id: true } });
+        const orderIds = orders.map(order => order.id);
+        await tx.commerceOrderSyncOutbox.deleteMany({ where: { sourceType: "organization_order", sourceId: { in: orderIds } } });
+        await tx.storageCleanupOutbox.deleteMany({ where: { bucket: "payment-proofs", path: { startsWith: `payments/${ids.user}/corporate-draft/${ids.org}/` } } });
+        await tx.auditLog.deleteMany({ where: { actorUserId: ids.user, entityType: "Order", entityId: { in: orderIds } } });
+        await tx.corporateProductRequest.deleteMany({ where: { organizationId: ids.org } });
+        await tx.order.deleteMany({ where: { organizationId: ids.org } });
+        await tx.organizationMember.deleteMany({ where: { organizationId: ids.org } });
+        await tx.profile.deleteMany({ where: { accountId: ids.account } });
+        await tx.organization.deleteMany({ where: { id: ids.org } });
+        await tx.user.deleteMany({ where: { id: ids.user } });
+        await tx.account.deleteMany({ where: { id: ids.account } });
+        if (productId) await tx.product.deleteMany({ where: { id: productId } });
+        if (finishedGoodId) await tx.operationFinishedGood.deleteMany({ where: { id: finishedGoodId } });
+        return orderIds;
+      });
+      expect(await db.commerceOrderSyncOutbox.count({ where: { sourceType: "organization_order", sourceId: { in: removedOrderIds } } })).toBe(0);
+      expect(await db.storageCleanupOutbox.count({ where: { bucket: "payment-proofs", path: { startsWith: `payments/${ids.user}/corporate-draft/${ids.org}/` } } })).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+      await db.$disconnect();
+    }
   });
 
   it("creates a direct corporate order and consumes its staging atomically", async () => {
