@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { deleteStorageObjects, parseStorageObjectRef } from "@/lib/storage-deletion";
+import { corporateProofUrl, isCorporateDraftPath } from "@/lib/corporate-payment-proof";
 
 export const STORAGE_CLEANUP_LEASE_MS = 15 * 60_000;
 export const STORAGE_CLEANUP_MAX_ATTEMPTS = 8;
@@ -123,6 +124,12 @@ export async function processStorageCleanupOutbox(
     claimed += 1;
 
     try {
+      if (row.bucket === "payment-proofs" && isCorporateDraftPath(row.path)) {
+        // Defense in depth: never delete a staged object still referenced by an
+        // order. Proper claims atomically remove the pending cleanup row.
+        const linked = await prisma.order.findFirst({ where: { paymentProofUrl: corporateProofUrl(row.path) }, select: { id: true } });
+        if (linked) throw new Error("corporate_staging_still_linked");
+      }
       await deleteStorageObjects([{ bucket: row.bucket, path: row.path }]);
       const erasedReceipt = randomUUID();
       const finalized = await prisma.storageCleanupOutbox.updateMany({

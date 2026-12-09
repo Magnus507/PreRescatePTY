@@ -3,6 +3,10 @@ import type { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 
 export const MAX_CORPORATE_PROOF_BYTES = 5 * 1024 * 1024;
+// Staging window only; this is not a legal retention period for attached proofs.
+// Supabase signed upload URLs are valid for two hours. A 24h window provides
+// margin for upload completion and ordinary checkout retries.
+export const CORPORATE_PROOF_STAGING_MS = 24 * 60 * 60_000;
 const EXTENSIONS: Readonly<Record<string, string>> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 const SAFE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const FILENAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/i;
@@ -27,6 +31,25 @@ export function ownedCorporateProofPath(value: unknown, userId: string, organiza
     if (!path.startsWith(prefix) || !FILENAME.test(path.slice(prefix.length))) return null;
     return path;
   } catch { return null; }
+}
+
+export function isCorporateDraftPath(path: string) {
+  const parts = path.split("/");
+  return parts.length === 5 && parts[0] === "payments" && SAFE_ID.test(parts[1]) &&
+    parts[2] === "corporate-draft" && SAFE_ID.test(parts[3]) && FILENAME.test(parts[4]);
+}
+
+export async function registerCorporateProofStaging(db: Pick<Prisma.TransactionClient, "storageCleanupOutbox">, path: string, now = new Date()) {
+  if (!isCorporateDraftPath(path)) throw new Error("invalid_corporate_staging_path");
+  return db.storageCleanupOutbox.create({ data: {
+    objectKey: `payment-proofs:${path}`,
+    bucket: "payment-proofs",
+    path,
+    status: "pending",
+    availableAt: new Date(now.getTime() + CORPORATE_PROOF_STAGING_MS),
+    actorUserId: null,
+    accountId: null,
+  } });
 }
 
 function storageClient() {
@@ -71,8 +94,21 @@ export class CorporateProofAlreadyUsedError extends Error {
 
 // Serialize competing claims for the canonical path in the same order transaction.
 // No production DDL or unique-index change is needed for these two creation paths.
-export async function assertCorporateProofUnused(tx: Prisma.TransactionClient, url: string) {
+export async function assertCorporateProofUnused(tx: Prisma.TransactionClient, url: string, now = new Date()) {
   await tx.$queryRaw`SELECT 1::integer AS locked FROM pg_advisory_xact_lock(hashtextextended(${url}, 0))`;
   const existing = await tx.order.findFirst({ where: { paymentProofUrl: url }, select: { id: true } });
   if (existing) throw new CorporateProofAlreadyUsedError();
+  const path = new URL(url, "https://corporate-proof.invalid").searchParams.get("path") || "";
+  if (!isCorporateDraftPath(path) || corporateProofUrl(path) !== url) throw new CorporateProofAlreadyUsedError();
+  // Consumption and order creation share the transaction. A worker that has
+  // leased the expired row cannot race a successful claim; a rollback restores it.
+  const consumed = await tx.storageCleanupOutbox.deleteMany({ where: {
+    objectKey: `payment-proofs:${path}`,
+    bucket: "payment-proofs",
+    path,
+    status: "pending",
+    attempts: 0,
+    availableAt: { gt: now },
+  } });
+  if (consumed.count !== 1) throw new CorporateProofAlreadyUsedError();
 }

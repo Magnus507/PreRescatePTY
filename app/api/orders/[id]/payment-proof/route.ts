@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { canSubmitManualProof } from "@/lib/order-status";
 import { normalizePaymentProofUrl } from "@/lib/payment-proof";
+import { isCorporateDraftPath } from "@/lib/corporate-payment-proof";
 import { rateLimit } from "@/lib/rateLimit";
 import { z } from "zod";
 
@@ -190,6 +191,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
   }
 
   if (proofPath) {
+    if (isCorporateDraftPath(proofPath)) return NextResponse.json({ error: "El comprobante pertenece a una compra corporativa." }, { status: 400 });
     const verified = await verifyStoredPaymentProof(proofPath);
     if (!verified.ok) {
       return NextResponse.json({ error: verified.error }, { status: verified.status });

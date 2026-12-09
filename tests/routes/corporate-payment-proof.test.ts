@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const m = vi.hoisted(() => ({ auth: vi.fn(), org: vi.fn(), limit: vi.fn(), sign: vi.fn(), verify: vi.fn(), tx: vi.fn(), member: vi.fn(), request: vi.fn() }));
+const m = vi.hoisted(() => ({ auth: vi.fn(), org: vi.fn(), limit: vi.fn(), sign: vi.fn(), verify: vi.fn(), tx: vi.fn(), member: vi.fn(), request: vi.fn(), stage: vi.fn() }));
 vi.mock("@/lib/rbac", () => ({ requireActiveAccountSession: m.auth }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: m.limit }));
-vi.mock("@/lib/prisma", () => ({ prisma: { organization: { findFirst: m.org }, organizationMember: { findMany: m.member }, corporateProductRequest: { findMany: m.request }, $transaction: m.tx } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { organization: { findFirst: m.org }, organizationMember: { findMany: m.member }, corporateProductRequest: { findMany: m.request }, storageCleanupOutbox: { create: m.stage }, $transaction: m.tx } }));
 vi.mock("@/lib/operations/commerce-order-sync-outbox", () => ({ enqueueCommerceOrderSyncOutbox: vi.fn() }));
 vi.mock("@/lib/order-number", () => ({ generateOrderNumber: vi.fn() }));
 vi.mock("@/lib/corporate-payment-proof", async importOriginal => {
@@ -30,6 +30,7 @@ describe("corporate proof authorization", () => {
     m.org.mockResolvedValue({ id: "org-1", status: "active" });
     m.limit.mockResolvedValue({ allowed: true });
     m.sign.mockResolvedValue("https://example.test/signed");
+    m.stage.mockResolvedValue({ id: "stage-1" });
     m.verify.mockResolvedValue({ ok: false, status: 400, error: "invalid proof" });
   });
   it("denies anonymous signing before storage", async () => {
@@ -54,6 +55,12 @@ describe("corporate proof authorization", () => {
     const data = await response.json();
     expect(data.path).toMatch(/^payments\/owner-1\/corporate-draft\/org-1\//);
     expect(m.sign).toHaveBeenCalledWith(data.path);
+    expect(m.stage.mock.invocationCallOrder[0]).toBeLessThan(m.sign.mock.invocationCallOrder[0]);
+  });
+  it("does not issue an upload token if durable staging cannot be registered", async () => {
+    m.stage.mockRejectedValueOnce(new Error("database unavailable"));
+    expect((await sign(req({ mimeType: "image/jpeg", size: 20 }))).status).toBe(503);
+    expect(m.sign).not.toHaveBeenCalled();
   });
   it.each([null, { mimeType: "image/jpeg", size: 5242881 }, { mimeType: "text/plain", size: 20 }])("rejects invalid signing inputs %j", async body => {
     expect((await sign(req(body))).status).toBe(400);

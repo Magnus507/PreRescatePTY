@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireActiveAccountSession } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rateLimit";
-import { corporateProofPath, createCorporateProofUpload, MAX_CORPORATE_PROOF_BYTES } from "@/lib/corporate-payment-proof";
+import { corporateProofPath, createCorporateProofUpload, MAX_CORPORATE_PROOF_BYTES, registerCorporateProofStaging } from "@/lib/corporate-payment-proof";
 
 export async function POST(req: NextRequest) {
   const auth = await requireActiveAccountSession();
@@ -21,6 +21,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Solo se permiten imágenes JPG, PNG o WebP de hasta 5MB" }, { status: 400 });
   }
   try {
+    // Persist cleanup before a usable upload URL is returned to the browser.
+    await registerCorporateProofStaging(prisma, path);
     const signedUrl = await createCorporateProofUpload(path);
     return NextResponse.json({ path, signedUrl, maxBytes: MAX_CORPORATE_PROOF_BYTES }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
