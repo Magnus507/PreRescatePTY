@@ -274,7 +274,7 @@ describe("commerce-order-sync-outbox", () => {
     expect(mockPrisma.order.findUnique.mock.calls[0][0].select).not.toHaveProperty("paymentProofUrl");
   });
 
-  it.each([[], [{ productId: "product-1", quantity: 1, unitPrice: 25, product: { name: "Sticker", productType: "chip", operationalMapping: null } }]])("fails closed for empty or unmapped corporate orders", async corporateEmployeeItems => {
+  it.each([{ corporateEmployeeItems: [] }, { corporateEmployeeItems: [{ productId: "product-1", quantity: 1, unitPrice: 25, product: { name: "Sticker", productType: "chip", operationalMapping: null } }] }])("fails closed for empty or unmapped corporate orders", async ({ corporateEmployeeItems }) => {
     mockPrisma.order.findUnique.mockResolvedValue({
       id: "corp-order", orderType: "corporate_employee_purchase", items: [], corporateEmployeeItems,
     } as never);
