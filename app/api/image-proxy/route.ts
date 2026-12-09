@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp } from "@/lib/request-ip";
 import { requireFreshSession, requiresAdminMfa, GENERAL_ADMIN_ROLES } from "@/lib/rbac";
@@ -115,27 +113,21 @@ export async function GET(req: NextRequest) {
     }
 
     if (AUTHENTICATED_BUCKETS.has(bucket)) {
-      const session = await getServerSession(authOptions);
-      if (!session?.user) {
-        return NextResponse.json(
-          { error: "No autorizado" },
-          { status: 401 }
-        );
-      }
-
-      const role = session.user.role;
-      const isAdmin = role === "admin" || role === "superadmin";
-      const userId = session.user.id;
+      const deny = (status: number) => NextResponse.json(
+        { error: "No autorizado" },
+        { status, headers: { "Cache-Control": "private, no-store, max-age=0", "X-Content-Type-Options": "nosniff" } },
+      );
+      const auth = await requireFreshSession();
+      if (!auth.authorized) return deny(auth.response.status);
+      const current = auth.current;
+      const isAdmin = current.isAdmin && GENERAL_ADMIN_ROLES.includes(current.adminRole || "admin");
+      if (isAdmin && requiresAdminMfa(current.isAdmin, current.mfaEnabled)) return deny(403);
+      const userId = current.id;
       const isOwnPaymentProof =
         bucket === "payment-proofs" &&
         (path.startsWith(`payments/${userId}/`) || path.startsWith(`payments/${userId}_`));
 
-      if (!isAdmin && !isOwnPaymentProof) {
-        return NextResponse.json(
-          { error: "No autorizado" },
-          { status: 403 }
-        );
-      }
+      if (!isAdmin && !isOwnPaymentProof) return deny(403);
     }
 
     if (!supabaseUrl || !supabaseKey) {
