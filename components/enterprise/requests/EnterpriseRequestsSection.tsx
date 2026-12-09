@@ -261,6 +261,8 @@ export default function EnterpriseRequestsSection({
     setOrderProofUploading(true);
     try {
       await onUploadProof(file);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Error al subir el comprobante");
     } finally {
       setOrderProofUploading(false);
     }

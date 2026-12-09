@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Package, Loader2 } from "lucide-react";
 import EnterpriseRequestsSection from "@/components/enterprise/requests/EnterpriseRequestsSection";
+import { uploadCorporatePaymentProof } from "@/lib/corporate-payment-proof-upload";
 
 // Types
 type MemberProfile = {
@@ -166,13 +167,7 @@ export default function SolicitudesPage() {
   };
 
   const handleUploadProof = async (file: File) => {
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("type", "payment");
-    formData.append("bucket", "payment-proofs");
-    const uploadRes = await fetch("/api/upload", { method: "POST", body: formData });
-    if (!uploadRes.ok) throw new Error("Error al subir archivo");
-    const { url } = await uploadRes.json();
+    const url = await uploadCorporatePaymentProof(file);
     setOrderProofUrl(url);
     setOrderProofName(file.name);
     toast.success("Comprobante adjuntado");
