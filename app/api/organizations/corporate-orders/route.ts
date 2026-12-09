@@ -301,7 +301,7 @@ export async function POST(req: NextRequest) {
     { status: 201 }
   );
   } catch (error) {
-    if (error instanceof CorporateProofAlreadyUsedError) return NextResponse.json({ error: "Este comprobante ya está asociado a un pedido." }, { status: 409 });
+    if (error instanceof CorporateProofAlreadyUsedError) return NextResponse.json({ error: "El comprobante ya se utilizó o la carga expiró. Vuelve a subirlo." }, { status: 409 });
     throw error;
   }
 }

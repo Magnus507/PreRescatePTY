@@ -206,6 +206,15 @@ describe('POST /api/orders/[id]/payment-proof', () => {
     expect(mockDownload).toHaveBeenCalledWith(VALID_PROOF_PATH)
   })
 
+  it('rejects a corporate staging URL through the legacy personal proof path before storage', async () => {
+    const path = `payments/${TEST_USER_ID}/corporate-draft/org-1/00000000-0000-4000-8000-000000000001.webp`
+    const url = `/api/image-proxy?bucket=payment-proofs&path=${encodeURIComponent(path)}`
+    const res = await POST(createPaymentProofRequest({ paymentProofUrl: url }), routeParams())
+    expect(res.status).toBe(400)
+    expect(mockDownload).not.toHaveBeenCalled()
+    expect(mockPrisma.order.updateMany).not.toHaveBeenCalled()
+  })
+
   it('10. accepts a manual reference without touching object storage', async () => {
     const res = await POST(createPaymentProofRequest({ manualPaymentReference: 'REF-12345' }), routeParams())
     const json = await res.json()

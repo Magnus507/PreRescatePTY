@@ -94,7 +94,7 @@ export class CorporateProofAlreadyUsedError extends Error {
 
 // Serialize competing claims for the canonical path in the same order transaction.
 // No production DDL or unique-index change is needed for these two creation paths.
-export async function assertCorporateProofUnused(tx: Prisma.TransactionClient, url: string, now = new Date()) {
+export async function assertCorporateProofUnused(tx: Prisma.TransactionClient, url: string, now?: Date) {
   await tx.$queryRaw`SELECT 1::integer AS locked FROM pg_advisory_xact_lock(hashtextextended(${url}, 0))`;
   const existing = await tx.order.findFirst({ where: { paymentProofUrl: url }, select: { id: true } });
   if (existing) throw new CorporateProofAlreadyUsedError();
@@ -108,7 +108,7 @@ export async function assertCorporateProofUnused(tx: Prisma.TransactionClient, u
     path,
     status: "pending",
     attempts: 0,
-    availableAt: { gt: now },
+    availableAt: { gt: now ?? new Date() },
   } });
   if (consumed.count !== 1) throw new CorporateProofAlreadyUsedError();
 }

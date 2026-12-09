@@ -28,6 +28,8 @@ describe("corporate proof concurrent claim", () => {
       expect(failures[0]?.reason).toMatchObject({ message: "corporate_proof_already_used" });
       expect(await db.order.count({ where: { paymentProofUrl: url } })).toBe(1);
       expect(await db.storageCleanupOutbox.count({ where: { objectKey: `payment-proofs:${path}` } })).toBe(0);
+      await db.order.updateMany({ where: { paymentProofUrl: url }, data: { paymentProofUrl: null } });
+      await expect(db.$transaction(tx => assertCorporateProofUnused(tx, url))).rejects.toThrow("corporate_proof_already_used");
     } finally {
       await db.order.deleteMany({ where: { id: { in: ids } } });
       await db.storageCleanupOutbox.deleteMany({ where: { objectKey: `payment-proofs:${path}` } });
