@@ -22,6 +22,13 @@ const mockOptimizeAndUploadImage = vi.hoisted(() => vi.fn())
 const mockRateLimit = vi.hoisted(() => vi.fn())
 const mockGetClientIp = vi.hoisted(() => vi.fn())
 const mockCleanupUploadedObject = vi.hoisted(() => vi.fn())
+const mockFreshSession = vi.hoisted(() => vi.fn())
+
+vi.mock('@/lib/rbac', () => ({
+  requireFreshSession: mockFreshSession,
+  GENERAL_ADMIN_ROLES: ['admin', 'superadmin'],
+  requiresAdminMfa: (isAdmin: boolean, enabled: boolean) => isAdmin && !enabled && process.env.ADMIN_MFA_ENFORCEMENT_ENABLED === 'true',
+}))
 
 vi.mock('@/lib/storage-utils', () => ({
   optimizeAndUploadImage: mockOptimizeAndUploadImage,
@@ -135,6 +142,9 @@ function setupDefaultMocks() {
   vi.mocked(getServerSession).mockResolvedValue(
     createMockSession({ id: TEST_USER_ID, role: 'owner' }) as never
   )
+  mockFreshSession.mockResolvedValue({ authorized: true, current: {
+    id: TEST_USER_ID, role: 'owner', accountId: 'test-account', isAdmin: true, adminRole: 'admin', mfaEnabled: true,
+  } })
   mockGetClientIp.mockReturnValue('127.0.0.1')
   mockRateLimit.mockResolvedValue({ allowed: true, remaining: 19, resetAt: Date.now() + 900000 })
   mockOptimizeAndUploadImage.mockResolvedValue('/api/image-proxy?bucket=general&path=test.webp')
@@ -149,6 +159,8 @@ describe('POST /api/upload', () => {
     mockRateLimit.mockReset()
     mockGetClientIp.mockReset()
     mockCleanupUploadedObject.mockReset()
+    mockFreshSession.mockReset()
+    vi.unstubAllEnvs()
     mockCleanupUploadedObject.mockResolvedValue({ cleaned: true, recorded: false })
   })
 
@@ -283,6 +295,50 @@ describe('POST /api/upload', () => {
     expect(json.url).toBeDefined()
     expect(json.url).toMatch(/api\/image-proxy/)
     expect(mockOptimizeAndUploadImage).toHaveBeenCalled()
+  })
+
+  it('rejects a revoked session before public upload', async () => {
+    setupDefaultMocks()
+    mockFreshSession.mockResolvedValue({ authorized: false, response: new Response(null, { status: 401 }) })
+    expect((await POST(createUploadRequest())).status).toBe(401)
+    expect(mockOptimizeAndUploadImage).not.toHaveBeenCalled()
+  })
+
+  it('blocks arbitrary public uploads by personal users', async () => {
+    setupDefaultMocks()
+    mockFreshSession.mockResolvedValue({ authorized: true, current: {
+      id: TEST_USER_ID, role: 'owner', accountId: 'personal-account', isAdmin: false, adminRole: null, mfaEnabled: false,
+    } })
+    expect((await POST(createUploadRequest())).status).toBe(403)
+    expect(mockOptimizeAndUploadImage).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])('enforces commercial upload MFA (enrolled: %s)', async mfaEnabled => {
+    setupDefaultMocks()
+    vi.stubEnv('ADMIN_MFA_ENFORCEMENT_ENABLED', 'true')
+    mockFreshSession.mockResolvedValue({ authorized: true, current: {
+      id: TEST_USER_ID, role: 'owner', accountId: 'test-account', isAdmin: true, adminRole: 'admin', mfaEnabled,
+    } })
+    expect((await POST(createUploadRequest({ type: 'drop', bucket: 'general' }))).status).toBe(mfaEnabled ? 200 : 403)
+    expect(mockOptimizeAndUploadImage).toHaveBeenCalledTimes(mfaEnabled ? 1 : 0)
+  })
+
+  it.each([
+    ['owner', true, 200],
+    ['owner', false, 403],
+    ['member', true, 403],
+  ])('scopes corporate logo upload by role and organization (role %s, organization %s)', async (role, organization, expected) => {
+    setupDefaultMocks()
+    mockFreshSession.mockResolvedValue({ authorized: true, current: {
+      id: TEST_USER_ID, role, accountId: 'test-account', isAdmin: false, adminRole: null, mfaEnabled: false,
+    } })
+    mockPrisma.organization.findFirst.mockResolvedValue(organization ? { id: 'org-1' } as never : null)
+    const res = await POST(createUploadRequest({ type: 'logo', bucket: 'general' }))
+    expect(res.status).toBe(expected)
+    expect(mockOptimizeAndUploadImage).toHaveBeenCalledTimes(expected === 200 ? 1 : 0)
+    if (role === 'owner') expect(mockPrisma.organization.findFirst).toHaveBeenCalledWith({
+      where: { accountId: 'test-account' }, select: { id: true },
+    })
   })
 
   // ─── Happy path: profile upload with ownership check ────────────────────
