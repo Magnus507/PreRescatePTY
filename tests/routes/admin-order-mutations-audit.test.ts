@@ -79,6 +79,8 @@ describe("sensitive admin order mutation audit", () => {
     mocks.rateLimit.mockResolvedValue({ allowed: true });
     mocks.txOrderFind.mockResolvedValue({
       id: orderId,
+      provider: "manual",
+      updatedAt: new Date("2026-12-08T00:00:00Z"),
       paymentProofUrl: "/api/image-proxy?bucket=payment-proofs&path=secret-proof.webp",
       manualPaymentReference: "TRANSFER-123",
       paymentStatus: "pending",
@@ -115,6 +117,10 @@ describe("sensitive admin order mutation audit", () => {
     );
 
     expect(response.status).toBe(200);
+    expect(mocks.txOrderUpdate).toHaveBeenCalledWith(expect.objectContaining({ where: {
+      id: orderId, provider: "manual", paymentStatus: "pending", orderStatus: "pending",
+      adminReviewStatus: "pending", updatedAt: new Date("2026-12-08T00:00:00Z"),
+    } }));
     const auditData = mocks.auditCreate.mock.calls[0][0].data;
     expect(auditData).toEqual(expect.objectContaining({
       action: "payment_proof_removed",
@@ -125,6 +131,31 @@ describe("sensitive admin order mutation audit", () => {
     expect(auditData.oldValuesJson).not.toContain("TRANSFER-123");
     expect(auditData.oldValuesJson).toContain('"proofAttached":true');
     expect(auditData.oldValuesJson).toContain('"manualReferenceAttached":true');
+  });
+
+  it.each([
+    { paymentStatus: "paid", adminReviewStatus: "approved", orderStatus: "processing" },
+    { paymentStatus: "rejected", adminReviewStatus: "rejected" },
+    { orderStatus: "cancelled" },
+    { orderStatus: "completed" },
+    { orderStatus: "shipped" },
+    { provider: "admin" },
+  ])("refuses to reopen finalized or ineligible orders", async override => {
+    mocks.txOrderFind.mockResolvedValueOnce({
+      id: orderId, provider: "manual", paymentStatus: "pending", orderStatus: "pending",
+      adminReviewStatus: "pending", updatedAt: new Date(), ...override,
+    });
+    const response = await removePaymentProof(request(`/api/admin/orders/${orderId}/payment-proof`, "DELETE"), context);
+    expect(response.status).toBe(409);
+    expect(mocks.txOrderUpdate).not.toHaveBeenCalled();
+    expect(mocks.auditCreate).not.toHaveBeenCalled();
+  });
+
+  it("does not reopen an order concurrently approved or otherwise modified", async () => {
+    mocks.txOrderUpdate.mockRejectedValueOnce(Object.assign(new Error("stale conditional write"), { code: "P2025" }));
+    const response = await removePaymentProof(request(`/api/admin/orders/${orderId}/payment-proof`, "DELETE"), context);
+    expect(response.status).toBe(409);
+    expect(mocks.auditCreate).not.toHaveBeenCalled();
   });
 
   it("does not report proof removal when audit persistence fails", async () => {

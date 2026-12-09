@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
 import { createClient } from "@supabase/supabase-js";
-import { authOptions } from "@/lib/auth";
+import { requireFreshSession } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { canSubmitManualProof } from "@/lib/order-status";
 import { rateLimit } from "@/lib/rateLimit";
@@ -17,10 +16,10 @@ function extensionForMime(mimeType: string) {
 }
 
 export async function POST(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  const auth = await requireFreshSession();
+  if (!auth.authorized) return auth.response;
 
-  const userId = session.user.id;
+  const userId = auth.current.id;
   const { id } = await context.params;
 
   const limiter = await rateLimit("payment-proof-upload-url", `${userId}:${id}`, {
@@ -44,13 +43,13 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
 
   const body = await req.json().catch(() => null) as { mimeType?: string; size?: number } | null;
   const mimeType = body?.mimeType || "";
-  const size = Number(body?.size || 0);
+  const size = body?.size;
   const extension = extensionForMime(mimeType);
 
   if (!ALLOWED_IMAGE_TYPES.has(mimeType) || !extension) {
     return NextResponse.json({ error: "Solo se permiten imágenes JPG, PNG o WebP" }, { status: 400 });
   }
-  if (!Number.isFinite(size) || size <= 0 || size > MAX_UPLOAD_BYTES) {
+  if (typeof size !== "number" || !Number.isSafeInteger(size) || size <= 0 || size > MAX_UPLOAD_BYTES) {
     return NextResponse.json({ error: "El comprobante debe pesar como máximo 5MB" }, { status: 400 });
   }
 
@@ -67,9 +66,9 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
   const bucket = supabase.storage.from("payment-proofs");
   const path = `payments/${userId}/${id}/${Date.now()}-${crypto.randomUUID()}.${extension}`;
 
-  const { data, error } = await bucket.createSignedUploadUrl(path);
+  const { data, error } = await bucket.createSignedUploadUrl(path, { upsert: false });
   if (error || !data?.token || !data?.signedUrl) {
-    console.error("PAYMENT_PROOF_SIGNED_UPLOAD_ERROR", error);
+    console.error("PAYMENT_PROOF_SIGNED_UPLOAD_ERROR");
     return NextResponse.json({ error: "No se pudo preparar la carga del comprobante" }, { status: 500 });
   }
 
@@ -83,5 +82,5 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
     token: data.token,
     signedUrl: data.signedUrl,
     maxBytes: MAX_UPLOAD_BYTES,
-  });
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }
