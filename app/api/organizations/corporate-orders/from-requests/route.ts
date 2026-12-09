@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { generateOrderNumber } from "@/lib/order-number";
 import { enqueueCommerceOrderSyncOutbox } from "@/lib/operations/commerce-order-sync-outbox";
-import { normalizePaymentProofUrl } from "@/lib/payment-proof";
+import { assertCorporateProofUnused, CorporateProofAlreadyUsedError, verifyCorporateProof } from "@/lib/corporate-payment-proof";
 import { rateLimit } from "@/lib/rateLimit";
 import { requireActiveAccountSession } from "@/lib/rbac";
 import { addMoney, multiplyMoney, parseMoney, serializeMoney } from "@/lib/money";
@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
   const userId = session.user.id;
 
   // Verify the user is an owner of this account (not just a member)
-  if (session.user.role !== "owner") {
+  if (auth.current.role !== "owner") {
     return NextResponse.json(
       { error: "Solo el administrador de la cuenta puede crear órdenes corporativas." },
       { status: 403 }
@@ -50,8 +50,9 @@ export async function POST(req: NextRequest) {
   }
 
   // 2. Parse body
-  const body = await req.json();
-  const { requestIds, paymentProofUrl } = body as RequestSelection;
+  const body = await req.json().catch(() => null) as RequestSelection | null;
+  const requestIds = body?.requestIds;
+  const paymentProofUrl = body?.paymentProofUrl;
 
   if (!Array.isArray(requestIds) || requestIds.length === 0) {
     return NextResponse.json({ error: "Selecciona al menos una solicitud" }, { status: 400 });
@@ -61,10 +62,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Debes adjuntar un comprobante de pago" }, { status: 400 });
   }
 
-  const normalizedProofUrl = normalizePaymentProofUrl(paymentProofUrl);
-  if (!normalizedProofUrl) {
-    return NextResponse.json({ error: "El comprobante de pago no es válido" }, { status: 400 });
-  }
+  const proof = await verifyCorporateProof(paymentProofUrl, auth.current.id, organization.id);
+  if (!proof.ok) return NextResponse.json({ error: proof.error }, { status: proof.status });
+  const normalizedProofUrl = proof.url;
 
   // 3. Fetch all requests and validate
   const requests = await prisma.corporateProductRequest.findMany({
@@ -152,7 +152,9 @@ export async function POST(req: NextRequest) {
     select: { legalName: true, displayName: true, contactEmail: true, contactPhone: true },
   });
 
+  try {
   const order = await prisma.$transaction(async (tx) => {
+    await assertCorporateProofUnused(tx, normalizedProofUrl);
     const createdOrder = await tx.order.create({
       data: {
         userId,
@@ -263,4 +265,8 @@ export async function POST(req: NextRequest) {
     },
     { status: 201 }
   );
+  } catch (error) {
+    if (error instanceof CorporateProofAlreadyUsedError) return NextResponse.json({ error: "Este comprobante ya está asociado a un pedido." }, { status: 409 });
+    throw error;
+  }
 }

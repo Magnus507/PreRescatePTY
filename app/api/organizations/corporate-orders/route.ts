@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { generateOrderNumber } from "@/lib/order-number";
 import { enqueueCommerceOrderSyncOutbox } from "@/lib/operations/commerce-order-sync-outbox";
 import { requireActiveAccountSession } from "@/lib/rbac";
+import { assertCorporateProofUnused, CorporateProofAlreadyUsedError, verifyCorporateProof } from "@/lib/corporate-payment-proof";
+import { rateLimit } from "@/lib/rateLimit";
 import { addMoney, multiplyMoney, parseMoney, serializeMoney } from "@/lib/money";
 
 type ProductSelection = {
@@ -95,9 +97,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Organización inactiva" }, { status: 400 });
   }
 
-  const body = await req.json();
-  const paymentProofUrl = typeof body.paymentProofUrl === "string" ? body.paymentProofUrl : null;
-  const members = Array.isArray(body.members) ? (body.members as MemberSelection[]) : [];
+  const limit = await rateLimit("corporate-order-create", auth.current.id, { limit: 10, windowMs: 60_000 });
+  if (!limit.allowed) return NextResponse.json({ error: "Demasiadas solicitudes" }, { status: 429 });
+  const body = await req.json().catch(() => null);
+  const proof = await verifyCorporateProof(body?.paymentProofUrl, auth.current.id, organization.id);
+  if (!proof.ok) return NextResponse.json({ error: proof.error }, { status: proof.status });
+  const paymentProofUrl = proof.url;
+  const members = Array.isArray(body?.members) ? (body.members as MemberSelection[]) : [];
 
   if (members.length === 0) {
     return NextResponse.json({ error: "Selecciona al menos un empleado" }, { status: 400 });
@@ -210,7 +216,9 @@ export async function POST(req: NextRequest) {
     select: { legalName: true, displayName: true, contactEmail: true, contactPhone: true },
   });
 
+  try {
   const order = await prisma.$transaction(async (tx) => {
+    await assertCorporateProofUnused(tx, paymentProofUrl);
     const created = await tx.order.create({
       data: {
         userId: auth.session.user.id,
@@ -292,4 +300,8 @@ export async function POST(req: NextRequest) {
     },
     { status: 201 }
   );
+  } catch (error) {
+    if (error instanceof CorporateProofAlreadyUsedError) return NextResponse.json({ error: "Este comprobante ya está asociado a un pedido." }, { status: 409 });
+    throw error;
+  }
 }

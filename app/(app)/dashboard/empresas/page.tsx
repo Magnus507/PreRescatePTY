@@ -7,6 +7,7 @@ import { Building2, CheckCircle2, Loader2, XCircle, Briefcase, Clock, Ban, Archi
 import { MedicalProfileForm } from "@/components/forms/MedicalProfileForm";
 import EnterpriseRequestsSection from "@/components/enterprise/requests/EnterpriseRequestsSection";
 import EnterpriseOrdersSection from "@/components/enterprise/orders/EnterpriseOrdersSection";
+import { uploadCorporatePaymentProof } from "@/lib/corporate-payment-proof-upload";
 
 type CorporateTab =
   | "solicitantes"
@@ -2156,13 +2157,7 @@ export default function EmpresasPage() {
           onSelectAllApproved={selectAllApproved}
           onSubmitOrderFromRequests={handleSubmitOrderFromRequests}
           onUploadProof={async (file) => {
-            const formData = new FormData();
-            formData.append("file", file);
-            formData.append("type", "payment");
-            formData.append("bucket", "payment-proofs");
-            const uploadRes = await fetch("/api/upload", { method: "POST", body: formData });
-            if (!uploadRes.ok) throw new Error("Error al subir archivo");
-            const { url } = await uploadRes.json();
+            const url = await uploadCorporatePaymentProof(file);
             setOrderProofUrl(url);
             setOrderProofName(file.name);
             toast.success("Comprobante adjuntado");
@@ -2318,16 +2313,7 @@ export default function EmpresasPage() {
                       }
                       setProofFileUploading(true);
                       try {
-                        const formData = new FormData();
-                        formData.append("file", file);
-                        formData.append("type", "payment");
-                        formData.append("bucket", "payment-proofs");
-                        const uploadRes = await fetch("/api/upload", {
-                          method: "POST",
-                          body: formData,
-                        });
-                        if (!uploadRes.ok) throw new Error("Error al subir archivo");
-                        const { url } = await uploadRes.json();
+                        const url = await uploadCorporatePaymentProof(file);
                         setPaymentProofUrl(url);
                         setProofUploadedName(file.name);
                         toast.success("Comprobante adjuntado");
