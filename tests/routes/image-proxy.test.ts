@@ -1,17 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { resetAllMocks } from '../helpers/reset-mocks'
-import { createMockSession } from '../helpers/mock-auth'
 
 // ─── Shared mock references (hoisted) ───────────────────────────────────────
-
-vi.mock('next-auth', () => ({
-  getServerSession: vi.fn(),
-}))
-
-vi.mock('@/lib/auth', () => ({
-  authOptions: {},
-}))
 
 const mockFreshSession = vi.hoisted(() => vi.fn())
 const mockProfileFindMany = vi.hoisted(() => vi.fn())
@@ -63,7 +54,7 @@ function createGetRequest(params: Record<string, string> = {}): NextRequest {
 }
 
 function setupDefaultMocks() {
-  mockFreshSession.mockResolvedValue({ authorized: false })
+  mockFreshSession.mockResolvedValue({ authorized: false, response: new Response(null, { status: 401 }) })
   mockProfileFindMany.mockResolvedValue([])
   mockGetClientIp.mockReturnValue('127.0.0.1')
   mockRateLimit.mockResolvedValue({ allowed: true, remaining: 199, resetAt: Date.now() + 60000 })
@@ -195,9 +186,6 @@ describe('GET /api/image-proxy', () => {
   it('8. returns 401 for an authenticated/private bucket without session', async () => {
     const { GET } = await importRoute()
     setupDefaultMocks()
-    const { getServerSession } = await import('next-auth')
-    vi.mocked(getServerSession).mockResolvedValue(null)
-
     const req = createGetRequest({ bucket: 'payment-proofs', path: 'payments/test-user-1/receipt.webp' })
     const res = await GET(req)
     const json = await res.json()
@@ -209,10 +197,9 @@ describe('GET /api/image-proxy', () => {
   it('9. returns 403 for an authenticated/private bucket when the user lacks required ownership/admin access', async () => {
     const { GET } = await importRoute()
     setupDefaultMocks()
-    const { getServerSession } = await import('next-auth')
-    vi.mocked(getServerSession).mockResolvedValue(
-      createMockSession({ id: TEST_USER_ID, role: 'owner' }) as never
-    )
+    mockFreshSession.mockResolvedValue({ authorized: true, current: {
+      id: TEST_USER_ID, accountId: 'account-1', isAdmin: false, adminRole: null, mfaEnabled: false,
+    } })
 
     const req = createGetRequest({ bucket: 'payment-proofs', path: 'payments/other-user/receipt.webp' })
     const res = await GET(req)
@@ -225,11 +212,47 @@ describe('GET /api/image-proxy', () => {
   it('NEW-09: printing staff cannot download another customer payment proof', async () => {
     const { GET } = await importRoute()
     setupDefaultMocks()
-    const { getServerSession } = await import('next-auth')
-    vi.mocked(getServerSession).mockResolvedValue(createMockSession({ id: TEST_USER_ID, role: 'imprenta', adminRole: 'imprenta' }) as never)
+    mockFreshSession.mockResolvedValue({ authorized: true, current: {
+      id: TEST_USER_ID, accountId: null, isAdmin: true, adminRole: 'imprenta', mfaEnabled: true,
+    } })
     const res = await GET(createGetRequest({ bucket: 'payment-proofs', path: 'payments/other-user/receipt.webp' }))
     expect(res.status).toBe(403)
     expect(mockDownload).not.toHaveBeenCalled()
+  })
+
+  it('denies a revoked payment-proof session before accessing Storage', async () => {
+    const { GET } = await importRoute()
+    setupDefaultMocks()
+    mockFreshSession.mockResolvedValue({ authorized: false, response: new Response(null, { status: 401 }) })
+    const res = await GET(createGetRequest({ bucket: 'payment-proofs', path: 'payments/test-user-1/receipt.webp' }))
+    expect(res.status).toBe(401)
+    expect(res.headers.get('Cache-Control')).toContain('no-store')
+    expect(mockDownload).not.toHaveBeenCalled()
+  })
+
+  it.each([false, true])('enforces administrative MFA for cross-user proofs (enrolled: %s)', async mfaEnabled => {
+    const { GET } = await importRoute()
+    setupDefaultMocks()
+    vi.stubEnv('ADMIN_MFA_ENFORCEMENT_ENABLED', 'true')
+    mockFreshSession.mockResolvedValue({ authorized: true, current: {
+      id: TEST_USER_ID, accountId: null, isAdmin: true, adminRole: 'admin', mfaEnabled,
+    } })
+    const res = await GET(createGetRequest({ bucket: 'payment-proofs', path: 'payments/other-user/receipt.webp' }))
+    expect(res.status).toBe(mfaEnabled ? 200 : 403)
+    expect(res.headers.get('Cache-Control')).toContain('no-store')
+    expect(mockDownload).toHaveBeenCalledTimes(mfaEnabled ? 1 : 0)
+  })
+
+  it.each(['payments/test-user-1/order/receipt.webp', 'payments/test-user-1_legacy.webp'])('preserves client access to own proof %s', async path => {
+    const { GET } = await importRoute()
+    setupDefaultMocks()
+    vi.stubEnv('ADMIN_MFA_ENFORCEMENT_ENABLED', 'true')
+    mockFreshSession.mockResolvedValue({ authorized: true, current: {
+      id: TEST_USER_ID, accountId: 'account-1', isAdmin: false, adminRole: null, mfaEnabled: false,
+    } })
+    const res = await GET(createGetRequest({ bucket: 'payment-proofs', path }))
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toContain('no-store')
   })
 
   // ─── Rate limit ─────────────────────────────────────────────────────────
@@ -374,10 +397,9 @@ describe('GET /api/image-proxy', () => {
   it('14. returns 200 for a valid authenticated-bucket image with proper authorization', async () => {
     const { GET } = await importRoute()
     setupDefaultMocks()
-    const { getServerSession } = await import('next-auth')
-    vi.mocked(getServerSession).mockResolvedValue(
-      createMockSession({ id: TEST_USER_ID, role: 'admin' }) as never
-    )
+    mockFreshSession.mockResolvedValue({ authorized: true, current: {
+      id: TEST_USER_ID, accountId: null, isAdmin: true, adminRole: 'admin', mfaEnabled: true,
+    } })
 
     const req = createGetRequest({ bucket: 'payment-proofs', path: 'payments/test-user-1/receipt.webp' })
     const res = await GET(req)
