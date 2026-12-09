@@ -64,16 +64,37 @@ function buildCustomerName(input: SyncRealOrderToOperationsInput) {
   return input.customerName?.trim() || input.contactName?.trim() || null;
 }
 
+// A receipt belongs to the private payment review surface, never the
+// operational projection. Detect legacy public paths and proxy URLs even
+// when query/path separators are percent encoded.
+function containsPaymentEvidence(value: string) {
+  let decoded = value;
+  for (let i = 0; i < 2; i++) {
+    if (/payment[-_]?proofs|payments\//i.test(decoded)) return true;
+    try {
+      const next = decodeURIComponent(decoded);
+      if (next === decoded) break;
+      decoded = next;
+    } catch { break; }
+  }
+  return /payment[-_]?proofs|payments\//i.test(decoded);
+}
+
+function operationalReference(value?: string | null) {
+  const trimmed = value?.trim();
+  return trimmed && !containsPaymentEvidence(trimmed) ? trimmed : null;
+}
+
 function buildNotes(input: SyncRealOrderToOperationsInput) {
   const fragments = [];
 
   if (input.notes?.trim()) {
-    fragments.push(input.notes.trim());
+    const notes = input.notes.split("\n").filter(line => !containsPaymentEvidence(line)).join("\n").trim();
+    if (notes) fragments.push(notes);
   }
 
-  if (input.paymentReference?.trim()) {
-    fragments.push(`paymentReference:${input.paymentReference.trim()}`);
-  }
+  const reference = operationalReference(input.paymentReference);
+  if (reference) fragments.push(`paymentReference:${reference}`);
 
   return fragments.join("\n");
 }
@@ -84,7 +105,7 @@ export async function syncRealOrderToOperations(
 ) {
   const code = buildOrderCode(input);
   const customerName = buildCustomerName(input);
-  const customerReference = input.customerReference?.trim() || null;
+  const customerReference = operationalReference(input.customerReference);
   const notes = buildNotes(input);
   const totalAmount = input.totalAmount !== undefined && input.totalAmount !== null
     ? parseMoney(input.totalAmount)
@@ -139,7 +160,7 @@ export async function syncRealOrderToOperations(
     const mapping = await mapCommercialItemToOperationalRequirement({
       productType: item.productCode || item.productName,
       quantity: item.quantity,
-      providerReference: input.customerReference || input.sourceCode || null,
+      providerReference: customerReference || input.sourceCode || null,
       productName: item.productName,
     });
 
@@ -189,5 +210,5 @@ export function getOperationCustomerReference(input: {
   sourceId: string;
   paymentReference?: string | null;
 }) {
-  return input.paymentReference?.trim() || input.sourceCode?.trim() || input.sourceId;
+  return operationalReference(input.paymentReference) || input.sourceCode?.trim() || input.sourceId;
 }

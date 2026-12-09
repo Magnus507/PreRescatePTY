@@ -198,7 +198,7 @@ describe("commerce-order-sync-outbox", () => {
       providerReference: null,
       paymentStatus: "pending",
       manualPaymentReference: null,
-      paymentProofUrl: null,
+      paymentProofUrl: "/api/image-proxy?bucket=payment-proofs&path=payments%2Fsynthetic%2Freceipt.png",
       currency: "USD",
       amount: 25,
       organizationId: null,
@@ -236,6 +236,9 @@ describe("commerce-order-sync-outbox", () => {
     expect(result.retrying).toBe(0);
     expect(result.failed).toBe(0);
     expect(mockSyncRealOrderToOperations).toHaveBeenCalledTimes(1);
+    expect(mockSyncRealOrderToOperations.mock.calls[0][1].paymentReference).toBeNull();
+    expect(JSON.stringify(mockSyncRealOrderToOperations.mock.calls[0][1])).not.toContain("payment-proofs");
+    expect(mockPrisma.order.findUnique.mock.calls[0][0].select).not.toHaveProperty("paymentProofUrl");
     expect(mockPrisma.commerceOrderSyncOutbox.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -318,7 +321,7 @@ describe("commerce-order-sync-outbox", () => {
     } as never);
     mockPrisma.commerceOrderSyncOutbox.updateMany.mockResolvedValue({ count: 1 } as never);
     mockPrisma.commerceOrderSyncOutbox.update.mockResolvedValue({ id: "outbox-2" } as never);
-    mockSyncRealOrderToOperations.mockRejectedValue(new Error("DB timeout"));
+    mockSyncRealOrderToOperations.mockRejectedValue(new Error("DB timeout while processing private@example.test /api/image-proxy?bucket=payment-proofs"));
 
     const result = await processCommerceOrderSyncOutboxBatch(mockPrisma as never, {
       limit: 10,
@@ -339,6 +342,7 @@ describe("commerce-order-sync-outbox", () => {
         data: expect.objectContaining({
           status: "retrying",
           lastErrorCode: "RETRYABLE_SYNC_ERROR",
+          lastErrorMessage: "Temporary synchronization failure",
         }),
       })
     );

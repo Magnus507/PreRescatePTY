@@ -86,6 +86,10 @@ function setupDefaultMocks(orderOverrides: Record<string, unknown> = {}) {
   vi.mocked(getServerSession).mockResolvedValue(
     createMockSession({ id: TEST_USER_ID, role: 'owner' }) as never
   )
+  mockPrisma.user.findUnique.mockResolvedValue({
+    id: TEST_USER_ID, status: 'active', sessionVersion: 0, deletedAt: null,
+    accountId: 'test-account-id', isAdmin: false, role: 'owner', mfaEnabled: false,
+  } as never)
   mockRateLimit.mockResolvedValue({ allowed: true })
   mockDownload.mockResolvedValue({ data: validImageBlob(), error: null })
   mockPrisma.order.findUnique.mockResolvedValue(
@@ -204,6 +208,37 @@ describe('POST /api/orders/[id]/payment-proof', () => {
     const res = await POST(createPaymentProofRequest({ paymentProofUrl: createValidProxyUrl() }), routeParams())
     expect(res.status).toBe(200)
     expect(mockDownload).toHaveBeenCalledWith(VALID_PROOF_PATH)
+  })
+
+  it.each([{ sessionVersion: 1 }, { status: 'suspended' }, { deletedAt: new Date() }])('rejects a revoked or inactive database session', async override => {
+    mockPrisma.user.findUnique.mockResolvedValue({ id: TEST_USER_ID, status: 'active', sessionVersion: 0, deletedAt: null, ...override } as never)
+    const res = await POST(createPaymentProofRequest({ paymentProofPath: VALID_PROOF_PATH }), routeParams())
+    expect(res.status).toBe(401)
+    expect(mockDownload).not.toHaveBeenCalled()
+    expect(mockPrisma.order.updateMany).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    `payments/${TEST_USER_ID}/another-order/receipt.webp`,
+    `payments/${TEST_USER_ID}/corporate-draft/org-1/receipt.webp`,
+    `payments/${TEST_USER_ID}/old-unbound.webp`,
+    `payments/${TEST_USER_ID}_old-unbound.webp`,
+  ])('rejects unbound or other-order compatibility URLs', async path => {
+    const url = `/api/image-proxy?bucket=payment-proofs&path=${encodeURIComponent(path)}`
+    const res = await POST(createPaymentProofRequest({ paymentProofUrl: url }), routeParams())
+    expect(res.status).toBe(400)
+    expect(mockDownload).not.toHaveBeenCalled()
+    expect(mockPrisma.order.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('preserves an already-linked flat historical proof', async () => {
+    const path = `payments/${TEST_USER_ID}_legacy.webp`
+    const url = `/api/image-proxy?bucket=payment-proofs&path=${encodeURIComponent(path)}`
+    setupDefaultMocks({ paymentProofUrl: url })
+    const res = await POST(createPaymentProofRequest({ paymentProofUrl: url }), routeParams())
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toContain('no-store')
+    expect(mockDownload).toHaveBeenCalledWith(path)
   })
 
   it('10. accepts a manual reference without touching object storage', async () => {
