@@ -31,6 +31,29 @@ test.describe("Block 4 browser foundation", () => {
     });
   });
 
+  test("emergency profile works without JavaScript or a client profile fetch", async ({ browser }, testInfo) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL: testInfo.project.use.baseURL, viewport: testInfo.project.use.viewport });
+    try {
+      const page = await context.newPage();
+      const response = await page.goto("/e/DEMO-ADMIN-VIP?source=nfc");
+      expect(response.status()).toBe(200);
+      expect(response.headers()["cache-control"]).toContain("no-store");
+      expect(response.headers()["x-robots-tag"]).toContain("noindex");
+      await expect(page.getByRole("heading", { name: /PRE RESCUE ID/i })).toBeVisible();
+      await page.getByRole("button", { name: /Soy ciudadano/i }).click();
+      await expect(page).toHaveURL(/view=citizen/);
+      await expect(page.getByRole("heading", { name: /Carlos/i }).first()).toBeVisible();
+      await expect(page.locator('a[data-manual-contact="whatsapp"]').first()).toHaveAttribute("href", /wa\.me\/\d+\?text=/);
+      await expect(page.getByRole("button", { name: /Avisar a contactos/i })).toHaveCount(0);
+      const invalid = await page.goto("/e/ZZZ-SYNTHETIC-NONEXISTENT");
+      expect(invalid.headers()["cache-control"]).toContain("no-store");
+      await expect(page.getByRole("heading", { name: /Vínculo Inválido/i })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /Carlos/i })).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("unauthenticated admin access is redirected to login", async ({ page }) => {
     await page.goto("/admin");
     await expect(page).toHaveURL(/\/login/);
