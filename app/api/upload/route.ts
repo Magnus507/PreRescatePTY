@@ -5,6 +5,8 @@ import { optimizeAndUploadImage } from "@/lib/storage-utils";
 import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp } from "@/lib/request-ip";
 import { persistProfilePhoto } from "@/lib/profile-photo-upload";
+import { requireFreshSession, GENERAL_ADMIN_ROLES, requiresAdminMfa } from "@/lib/rbac";
+import { prisma } from "@/lib/prisma";
 
 const ALLOWED_BUCKETS = new Set(["general", "profile-photos"]);
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -115,6 +117,30 @@ export async function POST(req: NextRequest) {
 
     if (type === "profile") {
       return await persistProfilePhoto(userId, targetProfileId, buffer);
+    }
+
+    // The public bucket is for commercial media, not arbitrary personal files.
+    // Corporate owners retain the explicit logo-upload flow.
+    if (bucketName === "general") {
+      const auth = await requireFreshSession();
+      if (!auth.authorized) return auth.response;
+      const current = auth.current;
+      if (current.id !== userId) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+      const generalAdmin = current.isAdmin && GENERAL_ADMIN_ROLES.includes(current.adminRole || "admin");
+      if (generalAdmin) {
+        if (requiresAdminMfa(current.isAdmin, current.mfaEnabled)) {
+          return NextResponse.json({ error: "MFA administrativo requerido", code: "ADMIN_MFA_REQUIRED" }, { status: 403 });
+        }
+      } else {
+        if (type !== "logo" || current.role !== "owner" || !current.accountId) {
+          return NextResponse.json({ error: "Destino de carga no autorizado" }, { status: 403 });
+        }
+        const organization = await prisma.organization.findFirst({
+          where: { accountId: current.accountId },
+          select: { id: true },
+        });
+        if (!organization) return NextResponse.json({ error: "Destino de carga no autorizado" }, { status: 403 });
+      }
     }
 
     const publicUrl = await optimizeAndUploadImage(buffer, bucketName, `${userId}/${Date.now()}`, { width: 800, quality: 75 });
