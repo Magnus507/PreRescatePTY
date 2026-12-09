@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
 import { createClient } from "@supabase/supabase-js";
-import { authOptions } from "@/lib/auth";
+import { requireFreshSession } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { canSubmitManualProof } from "@/lib/order-status";
 import { normalizePaymentProofUrl } from "@/lib/payment-proof";
@@ -29,6 +28,7 @@ function isSafeOwnedPath(path: string, userId: string, orderId: string) {
   const prefix = `payments/${userId}/${orderId}/`;
   return (
     path.startsWith(prefix) &&
+    !path.slice(prefix.length).includes("/") &&
     !path.includes("..") &&
     !path.includes("\\") &&
     SAFE_PATH_PATTERN.test(path)
@@ -37,7 +37,8 @@ function isSafeOwnedPath(path: string, userId: string, orderId: string) {
 
 function isSafeLegacyOwnedPath(path: string, userId: string) {
   return (
-    (path.startsWith(`payments/${userId}/`) || path.startsWith(`payments/${userId}_`)) &&
+    ((path.startsWith(`payments/${userId}/`) && !path.slice(`payments/${userId}/`.length).includes("/")) ||
+     (path.startsWith(`payments/${userId}_`) && !path.slice(`payments/${userId}_`.length).includes("/"))) &&
     !path.includes("..") &&
     !path.includes("\\") &&
     SAFE_PATH_PATTERN.test(path)
@@ -107,7 +108,7 @@ async function verifyStoredPaymentProof(path: string) {
   });
   const { data, error } = await supabase.storage.from("payment-proofs").download(path);
   if (error || !data) {
-    console.error("PAYMENT_PROOF_VERIFY_DOWNLOAD_ERROR", { path, error });
+    console.error("PAYMENT_PROOF_VERIFY_DOWNLOAD_ERROR");
     return { ok: false as const, status: 400, error: "El comprobante no se encontró en el almacenamiento. Vuelve a subirlo." };
   }
 
@@ -124,10 +125,10 @@ async function verifyStoredPaymentProof(path: string) {
 }
 
 export async function POST(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  const auth = await requireFreshSession();
+  if (!auth.authorized) return auth.response;
 
-  const userId = session.user.id;
+  const userId = auth.current.id;
   const { id } = await context.params;
 
   const limiter = await rateLimit("payment-proof-register", `${userId}:${id}`, {
@@ -180,9 +181,15 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
       extractProxyPath(normalizedLegacyUrl) ||
       extractLegacySupabasePath(normalizedLegacyUrl);
 
-    if (!legacyPath || (!isSafeOwnedPath(legacyPath, userId, id) && !isSafeLegacyOwnedPath(legacyPath, userId))) {
+    // An old flat user-scoped object has no order ownership evidence.
+    // Preserve already-linked historical receipts, but never attach an
+    // unbound or different-order receipt via the compatibility URL.
+    const storedUrl = order.paymentProofUrl ? normalizePaymentProofUrl(order.paymentProofUrl) : null;
+    const storedPath = storedUrl ? (extractProxyPath(storedUrl) || extractLegacySupabasePath(storedUrl)) : null;
+    const linkedLegacy = legacyPath && isSafeLegacyOwnedPath(legacyPath, userId) && storedPath === legacyPath;
+    if (!legacyPath || (!isSafeOwnedPath(legacyPath, userId, id) && !linkedLegacy)) {
       return NextResponse.json(
-        { error: "El comprobante no pertenece al usuario autenticado." },
+        { error: "El comprobante no pertenece a este pedido. Vuelve a subirlo." },
         { status: 400 }
       );
     }
@@ -217,5 +224,5 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
 
   if (changed.count !== 1) return NextResponse.json({ error: "El pedido cambió. Recarga e intenta de nuevo." }, { status: 409 });
   const updated = await prisma.order.findUnique({ where: { id } });
-  return NextResponse.json({ order: updated });
+  return NextResponse.json({ order: updated }, { headers: { "Cache-Control": "private, no-store" } });
 }
