@@ -39,7 +39,7 @@ export async function GET() {
           operationalMapping: {
             include: {
               finishedGood: {
-                select: { id: true, code: true, name: true, productType: true, status: true },
+                select: { status: true },
               },
             },
           },
@@ -73,9 +73,6 @@ export async function GET() {
           operationsProductCode,
           operationalMapping: mapping
             ? {
-                id: mapping.id,
-                productId: mapping.productId,
-                finishedGoodId: mapping.finishedGoodId,
                 productCode: mapping.productCode,
                 deviceType: mapping.deviceType,
                 deviceTypeLabel: getDeviceTypeLabel(mapping.deviceType),
@@ -93,7 +90,6 @@ export async function GET() {
                 sortOrder: mapping.sortOrder,
                 badgeLabel: mapping.badgeLabel,
                 badgeColor: mapping.badgeColor,
-                finishedGood: mapping.finishedGood,
               }
             : null,
           availableStock,
