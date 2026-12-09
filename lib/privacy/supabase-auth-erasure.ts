@@ -30,7 +30,8 @@ export async function eraseMatchingSupabaseAuthIdentity(email: string): Promise<
 
   const matches: Array<{ id: string }> = [];
   const perPage = 100;
-  for (let page = 1; page <= 100; page += 1) {
+  const maxPages = 100;
+  for (let page = 1; page <= maxPages; page += 1) {
     const { data, error } = await supabase.auth.admin.listUsers({ page, perPage });
     if (error) throw new Error("supabase_auth_list_failed");
 
@@ -41,6 +42,8 @@ export async function eraseMatchingSupabaseAuthIdentity(email: string): Promise<
     }
 
     if (data.users.length < perPage) break;
+    // A full last page does not prove the remaining identity store is empty.
+    if (page === maxPages) throw new Error("supabase_auth_list_incomplete");
   }
 
   if (matches.length === 0) return { matched: false, deleted: false };

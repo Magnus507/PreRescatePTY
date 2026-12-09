@@ -55,7 +55,8 @@ async function listPrefix(
 ): Promise<StorageObjectRef[]> {
   const refs: StorageObjectRef[] = [];
   const limit = 100;
-  for (let offset = 0; offset < 10_000; offset += limit) {
+  const maxOffsetExclusive = 10_000;
+  for (let offset = 0; offset < maxOffsetExclusive; offset += limit) {
     const { data, error } = await supabase.storage.from(bucket).list(prefix, {
       limit,
       offset,
@@ -67,7 +68,9 @@ async function listPrefix(
       if (!row.name || row.name === ".emptyFolderPlaceholder") continue;
       refs.push({ bucket, path: `${prefix}/${row.name}` });
     }
-    if (rows.length < limit) break;
+    if (rows.length < limit) return refs;
+    // A full final page is not evidence that all personal objects were found.
+    if (offset + limit >= maxOffsetExclusive) throw new Error(`storage_list_incomplete:${bucket}`);
   }
   return refs;
 }

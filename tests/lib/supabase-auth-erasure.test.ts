@@ -47,6 +47,28 @@ describe("eraseMatchingSupabaseAuthIdentity", () => {
     expect(mocks.deleteUser).not.toHaveBeenCalled();
   });
 
+  it("finds an identity on a later page and deletes it only after enumeration completes", async () => {
+    const unrelated = Array.from({ length: 100 }, (_, i) => ({ id: `other-${i}`, email: `other-${i}@example.com` }));
+    mocks.listUsers.mockResolvedValueOnce({ data: { users: unrelated }, error: null });
+    mocks.listUsers.mockResolvedValueOnce({ data: { users: [{ id: "later", email: "user@example.com" }] }, error: null });
+    await expect(eraseMatchingSupabaseAuthIdentity("user@example.com")).resolves.toEqual({ matched: true, deleted: true });
+    expect(mocks.listUsers).toHaveBeenNthCalledWith(2, { page: 2, perPage: 100 });
+    expect(mocks.deleteUser).toHaveBeenCalledExactlyOnceWith("later");
+  });
+
+  it.each([false, true])("fails closed on pagination exhaustion (early match: %s)", async earlyMatch => {
+    mocks.listUsers.mockImplementation(async ({ page }: { page: number }) => ({
+      data: { users: Array.from({ length: 100 }, (_, i) => ({
+        id: `${page}-${i}`,
+        email: earlyMatch && page === 1 && i === 0 ? "user@example.com" : `other-${page}-${i}@example.com`,
+      })) },
+      error: null,
+    }));
+    await expect(eraseMatchingSupabaseAuthIdentity("user@example.com")).rejects.toThrow("supabase_auth_list_incomplete");
+    expect(mocks.listUsers).toHaveBeenCalledTimes(100);
+    expect(mocks.deleteUser).not.toHaveBeenCalled();
+  });
+
   it("fails closed when list or delete is unavailable", async () => {
     mocks.listUsers.mockResolvedValueOnce({ data: { users: [] }, error: new Error("offline") });
     await expect(eraseMatchingSupabaseAuthIdentity("user@example.com")).rejects.toThrow("supabase_auth_list_failed");
