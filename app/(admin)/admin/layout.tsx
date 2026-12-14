@@ -19,6 +19,7 @@ type AdminNavItem = {
   id: string;
   icon: React.ElementType<{ className?: string }>;
   isFuture?: boolean;
+  href?: string;
 };
 
 function AdminSidebar({
@@ -37,6 +38,7 @@ function AdminSidebar({
   onToggleCollapse?: () => void;
 }) {
   const searchParams = useSearchParams();
+  const pathname = usePathname();
   const currentTab = searchParams.get("tab") || "dashboard";
   const role = session.user?.role;
   const isPrintRole = role === 'imprenta';
@@ -56,7 +58,8 @@ function AdminSidebar({
     { label: "Pre-Rescate Drops", id: "drops", icon: Gift },
     { label: "Ajustes Sistema", id: "settings", icon: Settings },
     { label: "Administradores", id: "admins", icon: Shield },
-  ].filter(item => !isPrintRole || item.id === 'inventory');
+    { label: "Seguridad MFA", id: "mfa", icon: Shield, href: "/admin/security/mfa" },
+  ].filter(item => !isPrintRole || item.id === 'inventory' || item.id === "mfa");
 
   return (
     <aside className={`h-full bg-white dark:bg-[#0f1419] flex flex-col z-40 transition-all duration-300 ${collapsed ? "w-[76px]" : "w-72"}`}>
@@ -93,13 +96,13 @@ function AdminSidebar({
 
       <nav className={`flex-1 overflow-y-auto ${collapsed ? "px-2 space-y-1" : "px-3.5 space-y-1"}`}>
         {nav.map((item) => {
-          const isActive = currentTab === item.id;
+          const isActive = item.href ? pathname === item.href : pathname === "/admin" && currentTab === item.id;
           const isFuture = 'isFuture' in item;
 
           return (
             <Link
               key={item.id}
-              href={`/admin?tab=${item.id}`}
+              href={item.href ?? `/admin?tab=${item.id}`}
               onClick={closeMobileMenu}
               title={collapsed ? item.label : undefined}
               aria-label={item.label}
