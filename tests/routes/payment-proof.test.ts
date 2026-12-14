@@ -204,6 +204,13 @@ describe('POST /api/orders/[id]/payment-proof', () => {
     )
   })
 
+  it('requires a durable retention review record before changing the order', async () => {
+    mockPrisma.storageCleanupOutbox.upsert.mockRejectedValueOnce(new Error("unavailable"));
+    const res = await POST(createPaymentProofRequest({ paymentProofPath: VALID_PROOF_PATH }), routeParams());
+    expect(res.status).toBe(503);
+    expect(mockPrisma.order.updateMany).not.toHaveBeenCalled();
+  });
+
   it('9. keeps transitional support for a valid owned proxy URL', async () => {
     const res = await POST(createPaymentProofRequest({ paymentProofUrl: createValidProxyUrl() }), routeParams())
     expect(res.status).toBe(200)

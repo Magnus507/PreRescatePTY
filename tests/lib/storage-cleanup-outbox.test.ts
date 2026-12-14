@@ -56,6 +56,18 @@ describe("storage cleanup outbox", () => {
     }));
   });
 
+  it("quarantines an old payment proof cleanup job without deleting the file", async () => {
+    const now = new Date("2026-12-14T00:00:00Z");
+    mocks.findMany.mockResolvedValue([{ id: "proof-1", bucket: "payment-proofs", path: "payments/user/order/proof.webp", status: "pending", attempts: 0, availableAt: now }]);
+    mocks.updateMany.mockResolvedValue({ count: 1 });
+    await processStorageCleanupOutbox(10, { now, workerId: "worker-a" });
+    expect(mocks.deleteObjects).not.toHaveBeenCalled();
+    expect(mocks.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { id: "proof-1", status: { in: ["pending", "retrying"] } },
+      data: expect.objectContaining({ status: "retention_review" }),
+    }));
+  });
+
   it("lets only the worker holding the lease finalize cleanup and scrubs the original path", async () => {
     const now = new Date("2026-09-04T03:30:00.000Z");
     mocks.findMany.mockResolvedValue([{ 

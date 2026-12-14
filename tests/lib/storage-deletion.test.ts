@@ -5,6 +5,7 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: vi.fn(() => ({ storage: { from: (bucket: string) => ({ list: (prefix: string, options: unknown) => mocks.list(bucket, prefix, options) }) } })),
 }));
 import {
+  deleteStorageObjects,
   isDeleteOnErasureStorageRef,
   listUserScopedStorageRefs,
   parseStorageObjectRef,
@@ -24,6 +25,13 @@ describe("storage deletion classification", () => {
       path: "payments/user-1/proof.webp",
     });
     expect(isDeleteOnErasureStorageRef(paymentProof!)).toBe(false);
+  });
+
+  it("fails closed for payment proofs even in a mixed erasure batch", async () => {
+    await expect(deleteStorageObjects([
+      { bucket: "profile-photos", path: "user/photo.webp" },
+      { bucket: "payment-proofs", path: "payments/user/order/proof.webp" },
+    ])).rejects.toThrow("payment_proof_retention_review_required");
   });
 
   it("classifies user profile/general assets as delete-on-erasure", () => {

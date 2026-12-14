@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { PAYMENT_PROOF_REVIEW_STATUS, recordPaymentProofForRetentionReview } from "@/lib/privacy/payment-proof-retention";
 import { deleteStorageObjects, parseStorageObjectRef } from "@/lib/storage-deletion";
 
 export const STORAGE_CLEANUP_LEASE_MS = 15 * 60_000;
@@ -25,6 +26,10 @@ export async function cleanupUploadedObjectOrRecordOrphan(
   void _context;
   const ref = parseStorageObjectRef(value);
   if (!ref) return { cleaned: false, recorded: false };
+  if (ref.bucket === "payment-proofs") {
+    await recordPaymentProofForRetentionReview(ref.path);
+    return { cleaned: false, recorded: true };
+  }
 
   try {
     await deleteStorageObjects([ref]);
@@ -106,6 +111,14 @@ export async function processStorageCleanupOutbox(
   let failed = 0;
 
   for (const row of candidates) {
+    // Quarantine legacy generic cleanup jobs instead of deleting evidence.
+    if (row.bucket === "payment-proofs") {
+      await prisma.storageCleanupOutbox.updateMany({
+        where: { id: row.id, status: { in: ["pending", "retrying"] } },
+        data: { status: PAYMENT_PROOF_REVIEW_STATUS, lockedAt: null, lockedBy: null, lastErrorMessage: null },
+      });
+      continue;
+    }
     const claim = await prisma.storageCleanupOutbox.updateMany({
       where: {
         id: row.id,

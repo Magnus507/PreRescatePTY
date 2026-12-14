@@ -4,6 +4,7 @@ import { requireFreshSession } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { canSubmitManualProof } from "@/lib/order-status";
 import { rateLimit } from "@/lib/rateLimit";
+import { recordPaymentProofForRetentionReview } from "@/lib/privacy/payment-proof-retention";
 
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -70,6 +71,13 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
   if (error || !data?.token || !data?.signedUrl) {
     console.error("PAYMENT_PROOF_SIGNED_UPLOAD_ERROR");
     return NextResponse.json({ error: "No se pudo preparar la carga del comprobante" }, { status: 500 });
+  }
+
+  // Never expose a usable upload capability without a durable review record.
+  try {
+    await recordPaymentProofForRetentionReview(path);
+  } catch {
+    return NextResponse.json({ error: "No se pudo registrar la conservación del comprobante" }, { status: 503 });
   }
 
   // The signed URL is valid for a short period and can receive the raw image
