@@ -59,6 +59,8 @@ test.describe("Block 4 browser foundation", () => {
     await expect(page).toHaveURL(/\/login/);
     await dismissCookieConsent(page);
     await expect(page.getByLabel(/Correo electrónico/i)).toBeVisible();
+    await page.goto("/admin/security/mfa");
+    await expect(page).toHaveURL(/\/login/);
   });
 
   test("mobile Drops page is organized into touch-friendly sections", async ({ page }, testInfo) => {
@@ -156,5 +158,22 @@ test.describe("Block 4 browser foundation", () => {
       path: testInfo.outputPath("admin-dashboard.png"),
       fullPage: true,
     });
+
+    // MFA enrollment must be discoverable from the normal admin navigation.
+    if (testInfo.project.name === "chromium-mobile") {
+      await page.getByRole("button", { name: "Abrir menú de administración" }).click();
+      await page.locator("#admin-mobile-navigation").getByRole("link", { name: "Seguridad MFA" }).click();
+    } else {
+      await page.getByRole("link", { name: "Seguridad MFA" }).click();
+    }
+    await expect(page).toHaveURL(/\/admin\/security\/mfa$/);
+    await expect(page.getByRole("heading", { name: "Seguridad MFA" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Configurar autenticador" })).toBeVisible();
+    if (testInfo.project.name === "chromium-mobile") {
+      await page.getByRole("button", { name: "Abrir menú de administración" }).click();
+      await expect(page.locator("#admin-mobile-navigation").getByRole("link", { name: "Seguridad MFA" })).toHaveAttribute("aria-current", "page");
+    } else {
+      await expect(page.getByRole("link", { name: "Seguridad MFA" })).toHaveAttribute("aria-current", "page");
+    }
   });
 });
