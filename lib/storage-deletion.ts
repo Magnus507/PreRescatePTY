@@ -98,6 +98,11 @@ export async function listUserScopedStorageRefs(userId: string): Promise<Storage
 }
 
 export async function deleteStorageObjects(refs: StorageObjectRef[]) {
+  // No generic personal-asset cleanup may delete legal payment evidence.
+  // A separately approved retention disposition is required.
+  if (refs.some(ref => ref.bucket === "payment-proofs")) {
+    throw new Error("payment_proof_retention_review_required");
+  }
   const grouped = new Map<string, Set<string>>();
   for (const ref of refs) {
     if (!STORAGE_BUCKETS.has(ref.bucket) || !ref.path || ref.path.includes("..")) continue;

@@ -20,6 +20,12 @@ For new payment evidence, the application must preserve enough non-public retent
 
 For the pre-policy legacy set whose relational order/user linkage was already lost, use a conservative temporary legal hold rather than guessing an early deletion date. The operational ceiling is **15 years from Storage `created_at`**, with an earlier review/deletion whenever the applicable obligation can be reconstructed and is already prescribed. This 15-year ceiling is a conservative legacy fallback, **not a statement that every payment proof has a statutory 15-year minimum**.
 
+## Interim durable review control (December 2026)
+
+The private StorageCleanupOutbox records payment proof paths in `retention_review` before a signed upload URL is returned and before a verified transitional attachment is registered. This is an unapproved review state, not a deletion deadline. The generic cleanup worker never deletes payment proofs, and legacy pending jobs are returned to review. No actor/account identifier is duplicated into the review record. The original object remains private.
+
+Existing files require a controlled inventory/backfill after certification. Review must distinguish a real payment, a rejected or cancelled attempt, and an unassociated upload; verify the approved obligation, start date, expiry, interruptions and holds. The expiry/hold adjudication and approved disposal mechanism remain pending; this interim control does not authorize automatic deletion or establish a new legal period.
+
 ## Legal basis used for the retention design
 
 - Panama Code of Commerce, Article 93: merchants must conserve payment-supporting documents and accounting books while operating and for five years after closing; documents for a particular transaction may be destroyed once actions arising from it are prescribed. Official source: https://www.organojudicial.gob.pa/uploads/wp_repo/uploads/2016/11/C%C3%B3digo-de-Comercio.pdf

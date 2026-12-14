@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { canSubmitManualProof } from "@/lib/order-status";
 import { normalizePaymentProofUrl } from "@/lib/payment-proof";
 import { rateLimit } from "@/lib/rateLimit";
+import { recordPaymentProofForRetentionReview } from "@/lib/privacy/payment-proof-retention";
 import { z } from "zod";
 
 const PaymentProofSchema = z.object({
@@ -200,6 +201,16 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
     const verified = await verifyStoredPaymentProof(proofPath);
     if (!verified.ok) {
       return NextResponse.json({ error: verified.error }, { status: verified.status });
+    }
+  }
+
+  // Transitional clients may have uploaded before the review registry existed.
+  // Keep an independent record even if the subsequent order CAS loses a race.
+  if (proofPath) {
+    try {
+      await recordPaymentProofForRetentionReview(proofPath);
+    } catch {
+      return NextResponse.json({ error: "No se pudo registrar la conservación del comprobante" }, { status: 503 });
     }
   }
 

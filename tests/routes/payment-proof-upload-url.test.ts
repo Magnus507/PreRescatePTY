@@ -21,6 +21,19 @@ describe("signed proof authorization", () => {
     expect(sign.mock.calls[0][0]).toMatch(/^payments\/u\/o\//);
     expect(sign.mock.calls[0][1]).toEqual({ upsert: false });
   });
+  it("records durable review before giving the browser an upload capability", async () => {
+    expect((await call()).status).toBe(200);
+    expect(mockPrisma.storageCleanupOutbox.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      update: {},
+      create: expect.objectContaining({ bucket: "payment-proofs", status: "retention_review", accountId: null, actorUserId: null }),
+    }));
+  });
+  it("fails closed if the durable review record cannot be created", async () => {
+    mockPrisma.storageCleanupOutbox.upsert.mockRejectedValueOnce(new Error("unavailable"));
+    const res = await call();
+    expect(res.status).toBe(503);
+    expect(await res.json()).not.toHaveProperty("signedUrl");
+  });
   it("rejects an unauthenticated request", async () => { session.mockResolvedValue(null); expect((await call()).status).toBe(401); expect(sign).not.toHaveBeenCalled(); });
   it.each([{ userId: "other" }, { provider: "yappy" }, { paymentStatus: "paid", orderStatus: "completed", adminReviewStatus: "approved" }])("rejects ineligible order %s", async override => {
     mockPrisma.order.findUnique.mockResolvedValue({ ...order, ...override } as never);
